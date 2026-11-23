@@ -1,0 +1,353 @@
+'use client';
+
+import { useEffect, useState, useCallback } from 'react';
+import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
+import { ThemeToggle } from '@/components/theme-toggle';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ArrowLeft, Layers, Plus, Shield, Users } from 'lucide-react';
+
+interface Section {
+  id: string;
+  batch_number: number;
+  section_name: string;
+  current_semester: number;
+  is_graduated: boolean;
+}
+
+interface UserProfile {
+  id: string;
+  full_name: string;
+  email: string;
+  student_id: string;
+  role: 'student' | 'cr' | 'moderator' | 'admin';
+  status: 'pending' | 'approved' | 'rejected' | 'suspended';
+  can_moderate_resources: boolean;
+  section_id: string | null;
+  sections: { batch_number: number; section_name: string } | { batch_number: number; section_name: string }[] | null;
+}
+
+export default function AdminPanelPage() {
+  const supabase = createClient();
+  const [sections, setSections] = useState<Section[]>([]);
+  const [users, setUsers] = useState<UserProfile[]>([]);
+  const [newBatch, setNewBatch] = useState('');
+  const [newSection, setNewSection] = useState('');
+  const [newSemester, setNewSemester] = useState('1');
+  const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
+  const [advancing, setAdvancing] = useState(false);
+
+  const loadData = useCallback(async () => {
+    const [secRes, userRes] = await Promise.all([
+      supabase.from('sections').select('*').order('batch_number', { ascending: false }),
+      supabase
+        .from('profiles')
+        .select('id, full_name, email, student_id, role, status, can_moderate_resources, section_id, sections(batch_number, section_name)')
+        .order('created_at', { ascending: false }),
+    ]);
+
+    if (secRes.data) setSections(secRes.data);
+    if (userRes.data) setUsers(userRes.data as UserProfile[]);
+  }, [supabase]);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
+
+  const handleCreateSection = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setMessage(null);
+
+    const { error } = await supabase.from('sections').insert({
+      batch_number: Number(newBatch),
+      section_name: newSection.trim().toUpperCase(),
+      current_semester: Number(newSemester),
+    });
+
+    if (error) {
+      setMessage({ type: 'error', text: error.message });
+      return;
+    }
+
+    setNewBatch('');
+    setNewSection('');
+    setNewSemester('1');
+    setMessage({ type: 'success', text: 'Section created.' });
+    loadData();
+  };
+
+  const handleAdvanceAllSemesters = async () => {
+    const confirmed = window.confirm(
+      'Advance ALL non-graduated sections to the next semester? Sections past Semester 8 will be marked graduated.'
+    );
+    if (!confirmed) return;
+
+    setAdvancing(true);
+    setMessage(null);
+    const { data, error } = await supabase.rpc('advance_all_semesters');
+    setAdvancing(false);
+
+    if (error) {
+      setMessage({ type: 'error', text: error.message });
+      return;
+    }
+
+    setMessage({ type: 'success', text: `Advanced ${data} active section(s) to the next semester.` });
+    loadData();
+  };
+
+  const handleUserUpdate = async (
+    userId: string,
+    updates: Partial<Pick<UserProfile, 'role' | 'status' | 'can_moderate_resources' | 'section_id'>>
+  ) => {
+    setMessage(null);
+    const { error } = await supabase.from('profiles').update(updates).eq('id', userId);
+
+    if (error) {
+      setMessage({ type: 'error', text: error.message });
+      return;
+    }
+
+    setMessage({ type: 'success', text: 'User updated.' });
+    loadData();
+  };
+
+  return (
+    <div className="min-h-screen bg-background text-foreground">
+      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-md">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
+              <Shield className="h-5 w-5" />
+            </div>
+            <div>
+              <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none">
+                System Admin Dashboard
+              </h1>
+              <p className="text-xs text-muted-foreground mt-1">
+                Manage batches, sections, roles, and user approvals
+              </p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleAdvanceAllSemesters}
+              disabled={advancing}
+            >
+              {advancing ? 'Advancing...' : 'Advance Semesters (+1)'}
+            </Button>
+            <ThemeToggle />
+            <Link
+              href="/dashboard"
+              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Dashboard</span>
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 py-7 space-y-6">
+        {message && (
+          <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
+            <AlertDescription>{message.text}</AlertDescription>
+          </Alert>
+        )}
+
+        {/* Section Management */}
+        <Card className="border-border bg-card shadow-2xs">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Layers className="h-4 w-4 text-primary" />
+              <CardTitle>Sections &amp; Semesters</CardTitle>
+            </div>
+            <CardDescription>
+              Create new batch sections or view current semester progression.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <form onSubmit={handleCreateSection} className="grid sm:grid-cols-4 gap-3 items-end">
+              <div className="space-y-1.5">
+                <Label htmlFor="batch">Batch Number</Label>
+                <Input
+                  id="batch"
+                  type="number"
+                  min="1"
+                  placeholder="49"
+                  value={newBatch}
+                  onChange={(e) => setNewBatch(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sec">Section</Label>
+                <Input
+                  id="sec"
+                  placeholder="A"
+                  value={newSection}
+                  onChange={(e) => setNewSection(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="sem">Starting Semester</Label>
+                <Input
+                  id="sem"
+                  type="number"
+                  min="1"
+                  max="8"
+                  value={newSemester}
+                  onChange={(e) => setNewSemester(e.target.value)}
+                  required
+                />
+              </div>
+              <Button type="submit" className="gap-1.5">
+                <Plus className="h-4 w-4" />
+                Add Section
+              </Button>
+            </form>
+
+            <div className="flex flex-wrap gap-2 pt-2 border-t border-border/60">
+              {sections.map((s) => (
+                <Badge
+                  key={s.id}
+                  variant={s.is_graduated ? 'outline' : 'secondary'}
+                  className="py-1.5 px-3 text-xs font-medium"
+                >
+                  Batch {s.batch_number} — Sec {s.section_name} •{' '}
+                  {s.is_graduated ? 'Graduated' : `Semester ${s.current_semester}`}
+                </Badge>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* User & Role Management */}
+        <Card className="border-border bg-card shadow-2xs">
+          <CardHeader>
+            <div className="flex items-center gap-2">
+              <Users className="h-4 w-4 text-primary" />
+              <CardTitle>All Registered Accounts ({users.length})</CardTitle>
+            </div>
+            <CardDescription>
+              Approve registrations, assign CRs/Moderators, or reassign student sections.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow>
+                    <TableHead>Student ID</TableHead>
+                    <TableHead>Name &amp; Email</TableHead>
+                    <TableHead>Section</TableHead>
+                    <TableHead>Role</TableHead>
+                    <TableHead>Status</TableHead>
+                    <TableHead>Mod Resource Access</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {users.map((u) => {
+                    const sec = Array.isArray(u.sections) ? u.sections[0] : u.sections;
+                    return (
+                      <TableRow key={u.id}>
+                        <TableCell className="font-mono font-medium">{u.student_id}</TableCell>
+                        <TableCell>
+                          <div className="font-medium text-foreground">{u.full_name}</div>
+                          <div className="text-xs font-mono text-muted-foreground">{u.email}</div>
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            value={u.section_id || ''}
+                            onValueChange={(val) => handleUserUpdate(u.id, { section_id: val })}
+                          >
+                            <SelectTrigger className="w-36">
+                              <SelectValue
+                                placeholder={sec ? `B${sec.batch_number}-${sec.section_name}` : 'Assign'}
+                              />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {sections.map((s) => (
+                                <SelectItem key={s.id} value={s.id}>
+                                  Batch {s.batch_number} — {s.section_name}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            value={u.role}
+                            onValueChange={(val) =>
+                              handleUserUpdate(u.id, { role: val as UserProfile['role'] })
+                            }
+                          >
+                            <SelectTrigger className="w-32">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="student">Student</SelectItem>
+                              <SelectItem value="cr">CR</SelectItem>
+                              <SelectItem value="moderator">Moderator</SelectItem>
+                              <SelectItem value="admin">Admin</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            value={u.status}
+                            onValueChange={(val) =>
+                              handleUserUpdate(u.id, { status: val as UserProfile['status'] })
+                            }
+                          >
+                            <SelectTrigger className="w-32">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="pending">Pending</SelectItem>
+                              <SelectItem value="approved">Approved</SelectItem>
+                              <SelectItem value="rejected">Rejected</SelectItem>
+                              <SelectItem value="suspended">Suspended</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          {u.role === 'moderator' ? (
+                            <Button
+                              size="sm"
+                              variant={u.can_moderate_resources ? 'default' : 'outline'}
+                              onClick={() =>
+                                handleUserUpdate(u.id, {
+                                  can_moderate_resources: !u.can_moderate_resources,
+                                })
+                              }
+                            >
+                              {u.can_moderate_resources ? 'Authorized' : 'Restricted'}
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </TableCell>
+                      </TableRow>
+                    );
+                  })}
+                </TableBody>
+              </Table>
+            </div>
+          </CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+}
