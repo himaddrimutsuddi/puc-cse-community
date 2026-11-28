@@ -1,16 +1,12 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { ThemeToggle } from '@/components/theme-toggle';
-import { NotificationsBell } from '@/components/notifications-bell';
+import { PageShell, GroupedList } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { ArrowLeft, CheckCircle2, Clock, FolderKanban, XCircle } from 'lucide-react';
+import { CheckCircle2, XCircle } from 'lucide-react';
 
 interface StudentProfile {
   id: string;
@@ -46,7 +42,7 @@ export default function CRPanelPage() {
       const sec = Array.isArray(me.sections) ? me.sections[0] : me.sections;
       if (sec) {
         setSectionTitle(
-          `Batch ${sec.batch_number} — Section ${sec.section_name} (Semester ${sec.current_semester})`
+          `Batch ${sec.batch_number} · Sec ${sec.section_name} · Sem ${sec.current_semester}`
         );
       }
     }
@@ -100,197 +96,134 @@ export default function CRPanelPage() {
   );
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
-              <FolderKanban className="h-5 w-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none">
-                  Class Representative (CR) Panel
-                </h1>
-                {pendingStudents.length > 0 && (
-                  <Badge variant="destructive" className="font-mono tabular-nums text-xs">
-                    {pendingStudents.length} pending
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-muted-foreground mt-1">
-                {sectionTitle || 'Your Assigned Section'}
-              </p>
-            </div>
+    <PageShell
+      title="CR verification panel"
+      subtitle={sectionTitle || 'Your assigned section'}
+      backHref="/dashboard"
+      actions={
+        pendingStudents.length > 0 ? (
+          <Badge variant="verified" className="tabular-nums">
+            {pendingStudents.length} pending
+          </Badge>
+        ) : undefined
+      }
+    >
+      {message && (
+        <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
+          <AlertDescription>{message.text}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Pending Approvals Queue */}
+      {!loading && pendingStudents.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-lg font-medium text-foreground">
+              Pending approvals ({pendingStudents.length})
+            </h2>
+            <Badge variant="verified">ACTION NEEDED</Badge>
           </div>
 
-          <div className="flex items-center gap-2">
-            <NotificationsBell />
-            <ThemeToggle />
-            <Link
-              href="/dashboard"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Dashboard</span>
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-7 space-y-6">
-        {message && (
-          <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
-            <AlertDescription>{message.text}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* 1-Click Pending Approvals Queue */}
-        {!loading && pendingStudents.length > 0 && (
-          <Card className="border-primary/40 bg-primary/5 shadow-2xs">
-            <CardHeader className="pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-primary" />
-                  <CardTitle className="text-base">
-                    Pending Approvals Queue ({pendingStudents.length})
-                  </CardTitle>
+          <GroupedList>
+            {pendingStudents.map((s) => (
+              <div
+                key={s.id}
+                className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
+              >
+                <div className="space-y-1 min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-sm font-medium text-foreground">{s.full_name}</span>
+                    <Badge variant="outline">{s.student_id}</Badge>
+                  </div>
+                  <p className="font-mono text-xs text-muted-foreground truncate">
+                    {s.email} · {new Date(s.created_at).toLocaleDateString()}
+                  </p>
                 </div>
-                <Badge variant="destructive" className="font-mono tabular-nums text-xs">
-                  Action Needed
-                </Badge>
+
+                <div className="flex items-center gap-2">
+                  <Button size="sm" onClick={() => updateStudentStatus(s.id, 'approved')}>
+                    <CheckCircle2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Approve</span>
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => updateStudentStatus(s.id, 'rejected')}
+                  >
+                    <XCircle className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Reject</span>
+                  </Button>
+                </div>
               </div>
-              <CardDescription>
-                Verify each classmate&apos;s Student ID and approve their account in one click.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-2.5">
-              {pendingStudents.map((s) => (
+            ))}
+          </GroupedList>
+        </section>
+      )}
+
+      {/* Full Section Roster */}
+      <section className="space-y-3">
+        <h2 className="font-serif text-lg font-medium text-foreground">
+          Section student roster
+        </h2>
+
+        {loading ? (
+          <p className="font-mono text-xs text-muted-foreground">Loading students...</p>
+        ) : students.length === 0 ? (
+          <GroupedList>
+            <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+              No students found in your section yet.
+            </div>
+          </GroupedList>
+        ) : (
+          <GroupedList>
+            {students.map((s) => {
+              const isVerifiedRole = s.role === 'cr' || s.role === 'admin';
+              return (
                 <div
                   key={s.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3.5"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 transition-colors hover:bg-[var(--marker)]"
                 >
-                  <div className="space-y-0.5 min-w-0">
+                  <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-semibold text-sm text-foreground">{s.full_name}</span>
-                      <Badge variant="outline" className="font-mono text-xs">
-                        ID: {s.student_id}
+                      <span className="text-sm font-medium text-foreground">{s.full_name}</span>
+                      <Badge variant="outline">{s.student_id}</Badge>
+                      <Badge variant={isVerifiedRole ? 'verified' : 'secondary'}>
+                        {s.role.toUpperCase()}
+                      </Badge>
+                      <Badge variant={s.status === 'rejected' ? 'destructive' : 'outline'}>
+                        {s.status.toUpperCase()}
                       </Badge>
                     </div>
-                    <p className="text-xs font-mono text-muted-foreground truncate">
-                      {s.email} • Registered {new Date(s.created_at).toLocaleDateString()}
-                    </p>
+                    <p className="font-mono text-xs text-muted-foreground truncate">{s.email}</p>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => updateStudentStatus(s.id, 'approved')}
-                      className="gap-1.5"
-                    >
-                      <CheckCircle2 className="h-3.5 w-3.5" />
-                      Approve
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="outline"
-                      onClick={() => updateStudentStatus(s.id, 'rejected')}
-                      className="gap-1.5 text-destructive hover:text-destructive"
-                    >
-                      <XCircle className="h-3.5 w-3.5" />
-                      Reject
-                    </Button>
-                  </div>
+                  {s.role === 'student' && (
+                    <div className="flex items-center gap-2">
+                      {s.status !== 'approved' && (
+                        <Button
+                          size="sm"
+                          onClick={() => updateStudentStatus(s.id, 'approved')}
+                        >
+                          Approve
+                        </Button>
+                      )}
+                      {s.status !== 'rejected' && (
+                        <Button
+                          size="sm"
+                          variant="destructive"
+                          onClick={() => updateStudentStatus(s.id, 'rejected')}
+                        >
+                          Reject
+                        </Button>
+                      )}
+                    </div>
+                  )}
                 </div>
-              ))}
-            </CardContent>
-          </Card>
+              );
+            })}
+          </GroupedList>
         )}
-
-        {/* Full Section Roster */}
-        <Card className="border-border bg-card shadow-2xs">
-          <CardHeader>
-            <CardTitle>Section Student Roster &amp; Verification</CardTitle>
-            <CardDescription>
-              Approve verified classmates from your section or reject invalid registrations.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {loading ? (
-              <p className="text-sm text-muted-foreground">Loading students...</p>
-            ) : students.length === 0 ? (
-              <p className="text-sm text-muted-foreground">
-                No students found in your section yet.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <Table>
-                  <TableHeader>
-                    <TableRow>
-                      <TableHead>Student ID</TableHead>
-                      <TableHead>Full Name</TableHead>
-                      <TableHead>Email</TableHead>
-                      <TableHead>Role</TableHead>
-                      <TableHead>Status</TableHead>
-                      <TableHead className="text-right">Actions</TableHead>
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {students.map((s) => (
-                      <TableRow key={s.id}>
-                        <TableCell className="font-mono font-medium">{s.student_id}</TableCell>
-                        <TableCell className="font-medium text-foreground">{s.full_name}</TableCell>
-                        <TableCell className="text-xs font-mono text-muted-foreground">
-                          {s.email}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{s.role.toUpperCase()}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          <Badge
-                            variant={
-                              s.status === 'approved'
-                                ? 'default'
-                                : s.status === 'rejected'
-                                ? 'destructive'
-                                : 'secondary'
-                            }
-                          >
-                            {s.status.toUpperCase()}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right space-x-2 whitespace-nowrap">
-                          {s.role === 'student' && (
-                            <>
-                              {s.status !== 'approved' && (
-                                <Button
-                                  size="sm"
-                                  onClick={() => updateStudentStatus(s.id, 'approved')}
-                                >
-                                  Approve
-                                </Button>
-                              )}
-                              {s.status !== 'rejected' && (
-                                <Button
-                                  size="sm"
-                                  variant="destructive"
-                                  onClick={() => updateStudentStatus(s.id, 'rejected')}
-                                >
-                                  Reject
-                                </Button>
-                              )}
-                            </>
-                          )}
-                        </TableCell>
-                      </TableRow>
-                    ))}
-                  </TableBody>
-                </Table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+      </section>
+    </PageShell>
   );
 }

@@ -3,14 +3,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { GraduationCap } from 'lucide-react';
 
 const PUC_EMAIL_REGEX = /^[a-z0-9._%+-]+@bscse\.puc\.ac\.bd$/i;
 const GMAIL_REGEX = /^[a-z0-9._%+-]+@gmail\.com$/i;
@@ -27,7 +25,7 @@ function getSemesterPreview(
 }
 
 export default function RegisterPage() {
-  const supabase = createClient();
+  const supabase = useMemo(() => createClient(), []);
 
   const [latestBatch, setLatestBatch] = useState<number>(50);
   const [loadingSettings, setLoadingSettings] = useState(true);
@@ -45,21 +43,37 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
-    async function loadLatestBatch() {
-      setLoadingSettings(true);
-      const { data } = await supabase
-        .from('app_settings')
-        .select('latest_batch')
-        .eq('id', 1)
-        .single();
+    let active = true;
 
-      if (data?.latest_batch) {
-        setLatestBatch(data.latest_batch);
+    const fallbackTimer = setTimeout(() => {
+      if (active) setLoadingSettings(false);
+    }, 4000);
+
+    async function loadLatestBatch() {
+      try {
+        const { data } = await supabase
+          .from('app_settings')
+          .select('latest_batch')
+          .eq('id', 1)
+          .single();
+
+        if (active && data?.latest_batch) {
+          setLatestBatch(data.latest_batch);
+        }
+      } catch {
+        // Keep default latestBatch fallback on slow/offline connections
+      } finally {
+        clearTimeout(fallbackTimer);
+        if (active) setLoadingSettings(false);
       }
-      setLoadingSettings(false);
     }
 
     loadLatestBatch();
+
+    return () => {
+      active = false;
+      clearTimeout(fallbackTimer);
+    };
   }, [supabase]);
 
   const minBatch = latestBatch - 7;
@@ -153,68 +167,99 @@ export default function RegisterPage() {
 
   if (success) {
     return (
-      <div className="min-h-screen flex flex-col justify-between bg-background text-foreground p-4 sm:p-6">
-        <div className="flex justify-end">
-          <ThemeToggle />
-        </div>
-        <div className="flex flex-1 items-center justify-center">
-          <Card className="w-full max-w-md border-border bg-card shadow-2xs">
+      <div className="min-h-screen flex flex-col justify-between bg-background text-foreground">
+        <header className="border-b border-border bg-background">
+          <div className="mx-auto flex w-full max-w-[960px] items-center justify-between px-4 sm:px-6 py-4">
+            <Link
+              href="/"
+              className="font-serif text-lg sm:text-xl font-medium tracking-tight text-foreground"
+            >
+              PUC CSE Community
+            </Link>
+          </div>
+        </header>
+
+        <main className="mx-auto flex w-full max-w-[960px] flex-1 items-center justify-center px-4 sm:px-6 py-10">
+          <Card className="w-full max-w-md">
             <CardHeader>
-              <CardTitle>Check Your Email Inbox</CardTitle>
+              <CardTitle className="text-2xl">Check your inbox</CardTitle>
               <CardDescription>
                 We sent a confirmation link to{' '}
-                <strong className="text-foreground">{email}</strong>.
+                <span className="font-mono text-foreground">{email}</span>.
               </CardDescription>
             </CardHeader>
-            <CardContent className="space-y-4 text-sm text-muted-foreground">
+            <CardContent className="space-y-4 text-sm text-muted-foreground leading-relaxed">
               <p>1. Open your email inbox and click the confirmation link.</p>
               {registeredWithUniEmail ? (
                 <p>
-                  2. Because you registered with your official{' '}
-                  <strong className="text-foreground">@bscse.puc.ac.bd</strong> email, your student
-                  account will activate immediately once confirmed!
+                  2. Because you registered with{' '}
+                  <code className="rounded-[6px] bg-[var(--marker)] px-1.5 py-0.5 font-mono text-xs text-foreground">
+                    @bscse.puc.ac.bd
+                  </code>
+                  , your student account activates immediately once confirmed.
                 </p>
               ) : (
                 <p>
                   2. Because you registered with{' '}
-                  <strong className="text-foreground">@gmail.com</strong>, your account will remain
-                  pending until your Section CR or System Admin verifies your Student ID.
+                  <code className="rounded-[6px] bg-[var(--marker)] px-1.5 py-0.5 font-mono text-xs text-foreground">
+                    @gmail.com
+                  </code>
+                  , your account stays pending until your section’s CR or an admin verifies your
+                  Student ID.
                 </p>
               )}
               <Link
                 href="/login"
-                className="inline-flex h-10 w-full items-center justify-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground shadow-2xs transition hover:bg-primary/90"
+                className="inline-flex h-9 w-full items-center justify-center rounded-[6px] bg-[var(--primary)] px-4 text-sm font-medium text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-hover)]"
               >
-                Go to Login
+                Go to sign in
               </Link>
             </CardContent>
           </Card>
-        </div>
-        <div />
+        </main>
+
+        <footer className="border-t border-border bg-background">
+          <div className="mx-auto w-full max-w-[960px] px-4 sm:px-6 py-4 text-xs text-muted-foreground">
+            PUC CSE Community · Independent Student Platform
+          </div>
+        </footer>
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-background text-foreground p-4 sm:p-6">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
-        <Link href="/" className="flex items-center gap-2 text-sm font-semibold">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <GraduationCap className="h-4 w-4" />
-          </span>
-          <span>PUC CSE Community</span>
-        </Link>
-        <ThemeToggle />
-      </div>
+    <div className="min-h-screen flex flex-col justify-between bg-background text-foreground">
+      <header className="border-b border-border bg-background">
+        <div className="mx-auto flex w-full max-w-[960px] items-center justify-between px-4 sm:px-6 py-4">
+          <Link
+            href="/"
+            className="font-serif text-lg sm:text-xl font-medium tracking-tight text-foreground"
+          >
+            PUC CSE Community
+          </Link>
+          <Link
+            href="/login"
+            className="text-sm font-medium text-muted-foreground hover:text-foreground hover:underline underline-offset-4 transition-colors"
+          >
+            Sign in
+          </Link>
+        </div>
+      </header>
 
-      <div className="flex flex-1 items-center justify-center py-6">
-        <Card className="w-full max-w-md border-border bg-card shadow-2xs">
+      <main className="mx-auto flex w-full max-w-[960px] flex-1 items-center justify-center px-4 sm:px-6 py-10">
+        <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle>Create Your Student Account</CardTitle>
-            <CardDescription>
-              Sign up with <code className="font-mono text-foreground">@bscse.puc.ac.bd</code>{' '}
-              (instant access) or <code className="font-mono text-foreground">@gmail.com</code>{' '}
-              (verified by your Section CR/Admin).
+            <CardTitle className="text-2xl">Create your account</CardTitle>
+            <CardDescription className="leading-relaxed">
+              Use{' '}
+              <code className="rounded-[6px] bg-[var(--marker)] px-1.5 py-0.5 font-mono text-xs text-foreground">
+                @bscse.puc.ac.bd
+              </code>{' '}
+              for instant access, or{' '}
+              <code className="rounded-[6px] bg-[var(--marker)] px-1.5 py-0.5 font-mono text-xs text-foreground">
+                @gmail.com
+              </code>{' '}
+              for CR/Admin verification.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -226,7 +271,7 @@ export default function RegisterPage() {
               )}
 
               <div className="space-y-1.5">
-                <Label htmlFor="email">Email Address</Label>
+                <Label htmlFor="email">Email address</Label>
                 <Input
                   id="email"
                   type="email"
@@ -238,11 +283,6 @@ export default function RegisterPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                 />
-                <p className="text-xs text-muted-foreground">
-                  Use <strong className="text-foreground">@bscse.puc.ac.bd</strong> for automatic
-                  approval, or <strong className="text-foreground">@gmail.com</strong> if you
-                  don&apos;t have your university email yet.
-                </p>
               </div>
 
               <div className="space-y-1.5">
@@ -252,6 +292,7 @@ export default function RegisterPage() {
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
+                  className="font-mono"
                   placeholder="Enter Student ID"
                   value={studentId}
                   onChange={(e) => setStudentId(e.target.value)}
@@ -267,7 +308,7 @@ export default function RegisterPage() {
                     onValueChange={(val) => setBatchNumber(val ?? '')}
                     disabled={loadingSettings}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger className="w-full bg-surface border-border">
                       <SelectValue placeholder={loadingSettings ? 'Loading...' : 'Select batch'} />
                     </SelectTrigger>
                     <SelectContent>
@@ -287,7 +328,7 @@ export default function RegisterPage() {
                     value={sectionName}
                     onValueChange={(val) => setSectionName(val ?? '')}
                   >
-                    <SelectTrigger className="w-full">
+                    <SelectTrigger className="w-full bg-surface border-border">
                       <SelectValue placeholder="Select section" />
                     </SelectTrigger>
                     <SelectContent>
@@ -302,7 +343,7 @@ export default function RegisterPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="fullName">Full Name</Label>
+                <Label htmlFor="fullName">Full name</Label>
                 <Input
                   id="fullName"
                   placeholder="Your full name"
@@ -330,20 +371,28 @@ export default function RegisterPage() {
                 className="w-full"
                 disabled={loading || loadingSettings || !batchNumber || !sectionName}
               >
-                {loading ? 'Creating Account...' : 'Register'}
+                {loading ? 'Creating account...' : 'Register'}
               </Button>
 
               <p className="text-center text-sm text-muted-foreground">
                 Already have an account?{' '}
-                <Link href="/login" className="underline font-medium text-foreground">
+                <Link
+                  href="/login"
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
                   Sign in
                 </Link>
               </p>
             </form>
           </CardContent>
         </Card>
-      </div>
-      <div />
+      </main>
+
+      <footer className="border-t border-border bg-background">
+        <div className="mx-auto w-full max-w-[960px] px-4 sm:px-6 py-4 text-xs text-muted-foreground">
+          PUC CSE Community · Independent Student Platform
+        </div>
+      </footer>
     </div>
   );
 }

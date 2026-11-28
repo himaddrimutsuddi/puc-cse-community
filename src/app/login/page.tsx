@@ -4,13 +4,11 @@ import { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
-import { ThemeToggle } from '@/components/theme-toggle';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { GraduationCap } from 'lucide-react';
 
 export default function LoginPage() {
   const router = useRouter();
@@ -50,24 +48,38 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-between bg-background text-foreground p-4 sm:p-6">
-      <div className="mx-auto flex w-full max-w-md items-center justify-between">
-        <Link href="/" className="flex items-center gap-2 text-sm font-semibold">
-          <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-            <GraduationCap className="h-4 w-4" />
-          </span>
-          <span>PUC CSE Community</span>
-        </Link>
-        <ThemeToggle />
-      </div>
+    <div className="min-h-screen flex flex-col justify-between bg-background text-foreground">
+      <header className="border-b border-border bg-background">
+        <div className="mx-auto flex w-full max-w-[960px] items-center justify-between px-4 sm:px-6 py-4">
+          <Link
+            href="/"
+            className="font-serif text-lg sm:text-xl font-medium tracking-tight text-foreground"
+          >
+            PUC CSE Community
+          </Link>
+          <Link
+            href="/register"
+            className="text-sm font-medium text-muted-foreground hover:text-foreground hover:underline underline-offset-4 transition-colors"
+          >
+            Register
+          </Link>
+        </div>
+      </header>
 
-      <div className="flex flex-1 items-center justify-center py-6">
-        <Card className="w-full max-w-md border-border bg-card shadow-2xs">
+      <main className="mx-auto flex w-full max-w-[960px] flex-1 items-center justify-center px-4 sm:px-6 py-10">
+        <Card className="w-full max-w-md">
           <CardHeader>
-            <CardTitle>PUC CSE Community — Login</CardTitle>
-            <CardDescription>
-              Sign in with your <code className="font-mono text-foreground">@bscse.puc.ac.bd</code>{' '}
-              or registered <code className="font-mono text-foreground">@gmail.com</code> account.
+            <CardTitle className="text-2xl">Sign in</CardTitle>
+            <CardDescription className="leading-relaxed">
+              Use your{' '}
+              <code className="rounded-[6px] bg-[var(--marker)] px-1.5 py-0.5 font-mono text-xs text-foreground">
+                @bscse.puc.ac.bd
+              </code>{' '}
+              or registered{' '}
+              <code className="rounded-[6px] bg-[var(--marker)] px-1.5 py-0.5 font-mono text-xs text-foreground">
+                @gmail.com
+              </code>{' '}
+              account.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -79,14 +91,14 @@ export default function LoginPage() {
               )}
 
               <div className="space-y-1.5">
-                <Label htmlFor="email">Email Address</Label>
+                <Label htmlFor="email">Email address</Label>
                 <Input
                   id="email"
                   type="email"
                   autoCapitalize="none"
                   autoCorrect="off"
                   spellCheck={false}
-                  placeholder="you@bscse.puc.ac.bd or you@gmail.com"
+                  placeholder="you@bscse.puc.ac.bd"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   required
@@ -94,7 +106,15 @@ export default function LoginPage() {
               </div>
 
               <div className="space-y-1.5">
-                <Label htmlFor="password">Password</Label>
+                <div className="flex items-center justify-between">
+                  <Label htmlFor="password">Password</Label>
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs text-muted-foreground hover:text-foreground hover:underline underline-offset-4 transition-colors"
+                  >
+                    Forgot password?
+                  </Link>
+                </div>
                 <Input
                   id="password"
                   type="password"
@@ -102,31 +122,31 @@ export default function LoginPage() {
                   onChange={(e) => setPassword(e.target.value)}
                   required
                 />
-                <div className="text-right">
-                  <Link
-                    href="/forgot-password"
-                    className="text-xs text-muted-foreground hover:text-foreground hover:underline"
-                  >
-                    Forgot password?
-                  </Link>
-                </div>
               </div>
 
               <Button type="submit" className="w-full" disabled={loading}>
-                {loading ? 'Signing in...' : 'Sign In'}
+                {loading ? 'Signing in...' : 'Sign in'}
               </Button>
 
               <p className="text-center text-sm text-muted-foreground">
                 New student?{' '}
-                <Link href="/register" className="underline font-medium text-foreground">
+                <Link
+                  href="/register"
+                  className="font-medium text-foreground underline underline-offset-4"
+                >
                   Create an account
                 </Link>
               </p>
             </form>
           </CardContent>
         </Card>
-      </div>
-      <div />
+      </main>
+
+      <footer className="border-t border-border bg-background">
+        <div className="mx-auto w-full max-w-[960px] px-4 sm:px-6 py-4 text-xs text-muted-foreground">
+          PUC CSE Community · Independent Student Platform
+        </div>
+      </footer>
     </div>
   );
 }

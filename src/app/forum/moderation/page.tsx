@@ -1,14 +1,11 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { PageShell, GroupedList } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ArrowLeft, ShieldAlert } from 'lucide-react';
 
 interface ReportItem {
   id: string;
@@ -125,117 +122,99 @@ export default function ModerationQueuePage() {
       return;
     }
 
-    setMessage({ type: 'success', text: 'Flagged content removed and report marked resolved.' });
+    setMessage({ type: 'success', text: 'Flagged content removed and report resolved.' });
     loadReports();
   };
 
+  const openCount = reports.filter((r) => r.status === 'open').length;
+
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
-              <ShieldAlert className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none">
-                Forum Moderation Queue
-              </h1>
-              <p className="text-xs text-muted-foreground mt-1">
-                Review reported posts and comments across the community forum
-              </p>
-            </div>
+    <PageShell
+      title="Forum moderation"
+      subtitle="Review reported posts and comments"
+      backHref="/forum"
+      backLabel="Forum"
+      actions={
+        openCount > 0 ? (
+          <Badge variant="verified" className="tabular-nums">
+            {openCount} open
+          </Badge>
+        ) : undefined
+      }
+    >
+      {message && (
+        <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
+          <AlertDescription>{message.text}</AlertDescription>
+        </Alert>
+      )}
+
+      {loading ? (
+        <p className="font-mono text-xs text-muted-foreground">Loading reports...</p>
+      ) : reports.length === 0 ? (
+        <GroupedList>
+          <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+            No content reports yet.
           </div>
+        </GroupedList>
+      ) : (
+        <GroupedList>
+          {reports.map((rep) => {
+            const repPost = Array.isArray(rep.forum_posts) ? rep.forum_posts[0] : rep.forum_posts;
+            const repComment = Array.isArray(rep.forum_comments)
+              ? rep.forum_comments[0]
+              : rep.forum_comments;
 
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Link
-              href="/forum"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Forum</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+            return (
+              <div key={rep.id} className="px-4 py-4 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <Badge variant="outline">{rep.target_type.toUpperCase()}</Badge>
+                    <Badge
+                      variant={
+                        rep.status === 'open'
+                          ? 'destructive'
+                          : rep.status === 'action_taken'
+                          ? 'default'
+                          : 'secondary'
+                      }
+                    >
+                      {rep.status.replace('_', ' ').toUpperCase()}
+                    </Badge>
+                  </div>
+                  <span className="font-mono text-xs text-muted-foreground">
+                    {new Date(rep.created_at).toLocaleString()}
+                  </span>
+                </div>
 
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-7 space-y-6">
-        {message && (
-          <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
-            <AlertDescription>{message.text}</AlertDescription>
-          </Alert>
-        )}
+                <p className="text-sm font-medium text-foreground">{rep.reason}</p>
 
-        {loading ? (
-          <p className="text-sm text-muted-foreground">Loading reports...</p>
-        ) : reports.length === 0 ? (
-          <Card className="border-border bg-card">
-            <CardContent className="py-10 text-center text-sm text-muted-foreground">
-              No content reports yet.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="space-y-4">
-            {reports.map((rep) => {
-              const repPost = Array.isArray(rep.forum_posts) ? rep.forum_posts[0] : rep.forum_posts;
-              const repComment = Array.isArray(rep.forum_comments)
-                ? rep.forum_comments[0]
-                : rep.forum_comments;
+                <p className="max-w-[68ch] text-xs text-muted-foreground">
+                  {rep.target_type === 'post' && repPost
+                    ? `Post: "${repPost.title}"${repPost.is_deleted ? ' · removed' : ''}`
+                    : repComment
+                    ? `Comment: "${repComment.body}"${repComment.is_deleted ? ' · removed' : ''}`
+                    : 'Target content unavailable'}
+                </p>
 
-              return (
-                <Card key={rep.id} className="border-border bg-card shadow-2xs">
-                  <CardHeader className="pb-2">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
-                        <Badge variant="outline">{rep.target_type.toUpperCase()}</Badge>
-                        <Badge
-                          variant={
-                            rep.status === 'open'
-                              ? 'destructive'
-                              : rep.status === 'action_taken'
-                              ? 'default'
-                              : 'secondary'
-                          }
-                        >
-                          {rep.status.replace('_', ' ').toUpperCase()}
-                        </Badge>
-                      </div>
-                      <span className="text-xs text-muted-foreground">
-                        {new Date(rep.created_at).toLocaleString()}
-                      </span>
-                    </div>
-                    <CardTitle className="text-base pt-1 text-foreground">
-                      Reason: {rep.reason}
-                    </CardTitle>
-                    <CardDescription>
-                      {rep.target_type === 'post' && repPost
-                        ? `Post: "${repPost.title}" ${repPost.is_deleted ? '(Already removed)' : ''}`
-                        : repComment
-                        ? `Comment: "${repComment.body}" ${repComment.is_deleted ? '(Already removed)' : ''}`
-                        : 'Target content unavailable'}
-                    </CardDescription>
-                  </CardHeader>
-                  {rep.status === 'open' && (
-                    <CardContent className="flex flex-wrap gap-2 pt-2">
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => handleRemoveContentAndResolve(rep)}
-                      >
-                        Remove Content &amp; Resolve
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => handleDismiss(rep.id)}>
-                        Dismiss Report
-                      </Button>
-                    </CardContent>
-                  )}
-                </Card>
-              );
-            })}
-          </div>
-        )}
-      </main>
-    </div>
+                {rep.status === 'open' && (
+                  <div className="flex flex-wrap gap-2 pt-1">
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => handleRemoveContentAndResolve(rep)}
+                    >
+                      Remove content &amp; resolve
+                    </Button>
+                    <Button size="sm" variant="outline" onClick={() => handleDismiss(rep.id)}>
+                      Dismiss
+                    </Button>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </GroupedList>
+      )}
+    </PageShell>
   );
 }

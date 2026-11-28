@@ -4,8 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { ThemeToggle } from '@/components/theme-toggle';
-import { NotificationsBell } from '@/components/notifications-bell';
+import { PageShell, GroupedList } from '@/components/page-shell';
 import { RichPostBody } from '@/components/rich-post-body';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,12 +12,10 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import {
-  ArrowLeft,
   CheckCircle2,
   Code2,
   Flag,
   Lock,
-  MessageSquare,
   Reply,
   Trash2,
   Unlock,
@@ -32,8 +29,8 @@ interface CommentItem {
   body: string;
   created_at: string;
   profiles:
-    | { full_name: string; student_id: string }
-    | { full_name: string; student_id: string }[]
+    | { full_name: string; student_id: string; role?: string }
+    | { full_name: string; student_id: string; role?: string }[]
     | null;
 }
 
@@ -47,8 +44,8 @@ interface PostDetail {
   created_at: string;
   forum_categories: { name: string } | { name: string }[] | null;
   profiles:
-    | { full_name: string; student_id: string }
-    | { full_name: string; student_id: string }[]
+    | { full_name: string; student_id: string; role?: string }
+    | { full_name: string; student_id: string; role?: string }[]
     | null;
 }
 
@@ -95,7 +92,7 @@ export default function PostThreadPage() {
       supabase
         .from('forum_posts')
         .select(
-          'id, author_id, title, body, solved_comment_id, is_closed, created_at, forum_categories(name), profiles:author_id(full_name, student_id)'
+          'id, author_id, title, body, solved_comment_id, is_closed, created_at, forum_categories(name), profiles:author_id(full_name, student_id, role)'
         )
         .eq('id', postId)
         .eq('is_deleted', false)
@@ -103,7 +100,7 @@ export default function PostThreadPage() {
       supabase
         .from('forum_comments')
         .select(
-          'id, post_id, parent_id, author_id, body, created_at, profiles:author_id(full_name, student_id)'
+          'id, post_id, parent_id, author_id, body, created_at, profiles:author_id(full_name, student_id, role)'
         )
         .eq('post_id', postId)
         .eq('is_deleted', false)
@@ -251,29 +248,29 @@ export default function PostThreadPage() {
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-background text-foreground p-6 text-sm text-muted-foreground">
-        Loading thread...
-      </div>
+      <PageShell title="Discussion thread" backHref="/forum" backLabel="Forum">
+        <p className="font-mono text-xs text-muted-foreground">Loading thread...</p>
+      </PageShell>
     );
   }
 
   if (!post) {
     return (
-      <div className="min-h-screen bg-background text-foreground p-6">
-        <Card className="max-w-2xl mx-auto border-border bg-card">
+      <PageShell title="Post not found" backHref="/forum" backLabel="Forum">
+        <Card>
           <CardHeader>
-            <CardTitle>Post Not Found</CardTitle>
+            <CardTitle>Post not found</CardTitle>
             <CardDescription>
               This discussion may have been removed or does not exist.
             </CardDescription>
           </CardHeader>
           <CardContent>
-            <Link href="/forum" className="underline text-sm font-medium text-primary">
-              Back to Forum
+            <Link href="/forum" className="text-sm font-medium text-foreground underline underline-offset-4">
+              Back to forum
             </Link>
           </CardContent>
         </Card>
-      </div>
+      </PageShell>
     );
   }
 
@@ -297,231 +294,204 @@ export default function PostThreadPage() {
     : null;
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-4xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
-              <MessageSquare className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="text-sm font-bold tracking-tight leading-none">Discussion Thread</p>
-              <p className="text-xs text-muted-foreground mt-1">PUC CSE Community Forum</p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2">
-            {canManagePost && (
-              <>
-                <Button size="sm" variant="outline" onClick={handleToggleClosePost}>
-                  {post.is_closed ? (
-                    <>
-                      <Unlock className="w-4 h-4 mr-1" />
-                      Reopen Issue
-                    </>
-                  ) : (
-                    <>
-                      <Lock className="w-4 h-4 mr-1" />
-                      Close Issue
-                    </>
-                  )}
-                </Button>
-                <Button size="sm" variant="destructive" onClick={handleSoftDeletePost}>
-                  <Trash2 className="w-4 h-4 mr-1" />
-                  Remove
-                </Button>
-              </>
-            )}
-            <NotificationsBell />
-            <ThemeToggle />
-            <Link
-              href="/forum"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Forum</span>
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      <main className="mx-auto max-w-4xl px-4 sm:px-6 py-7 space-y-6">
-        {message && (
-          <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
-            <AlertDescription>{message.text}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* Original Post */}
-        <Card className="border-border bg-card shadow-2xs">
-          <CardHeader>
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-1.5">
-                {cat && <Badge variant="secondary">{cat.name}</Badge>}
-                {acceptedAnswer && (
-                  <Badge className="bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 border-emerald-600/30">
-                    <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                    Answered
-                  </Badge>
-                )}
-                {post.is_closed && (
-                  <Badge variant="outline" className="text-muted-foreground">
-                    <Lock className="w-3 h-3 mr-1" />
-                    Closed
-                  </Badge>
-                )}
-              </div>
-              <span className="text-xs text-muted-foreground">
-                {new Date(post.created_at).toLocaleString()}
-              </span>
-            </div>
-            <CardTitle className="text-xl pt-1 text-foreground">{post.title}</CardTitle>
-            <CardDescription>
-              By{' '}
-              <Link
-                href={`/directory/${post.author_id}`}
-                className="font-medium text-foreground hover:text-primary hover:underline"
-              >
-                {author?.full_name || 'Member'}
-              </Link>{' '}
-              {author?.student_id ? (
-                <span className="font-mono text-xs">({author.student_id})</span>
+    <PageShell
+      title={cat?.name ? `${cat.name} thread` : 'Discussion thread'}
+      subtitle="PUC CSE Community Forum"
+      backHref="/forum"
+      backLabel="Forum"
+      actions={
+        canManagePost ? (
+          <>
+            <Button size="sm" variant="outline" onClick={handleToggleClosePost}>
+              {post.is_closed ? (
+                <>
+                  <Unlock className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Reopen</span>
+                </>
               ) : (
-                ''
+                <>
+                  <Lock className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Close</span>
+                </>
               )}
-            </CardDescription>
+            </Button>
+            <Button size="sm" variant="destructive" onClick={handleSoftDeletePost}>
+              <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+              <span>Remove</span>
+            </Button>
+          </>
+        ) : undefined
+      }
+    >
+      {message && (
+        <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
+          <AlertDescription>{message.text}</AlertDescription>
+        </Alert>
+      )}
+
+      {/* Original Post */}
+      <Card>
+        <CardHeader>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {cat && <Badge variant="secondary">{cat.name}</Badge>}
+              {acceptedAnswer && (
+                <Badge variant="outline">
+                  <CheckCircle2 className="w-3 h-3 mr-1" strokeWidth={1.5} />
+                  Answered
+                </Badge>
+              )}
+              {post.is_closed && (
+                <Badge variant="outline">
+                  <Lock className="w-3 h-3 mr-1" strokeWidth={1.5} />
+                  Closed
+                </Badge>
+              )}
+            </div>
+            <span className="font-mono text-xs text-muted-foreground">
+              {new Date(post.created_at).toLocaleString()}
+            </span>
+          </div>
+          <CardTitle className="text-2xl pt-1">{post.title}</CardTitle>
+          <div className="flex flex-wrap items-center gap-1.5 font-mono text-xs text-muted-foreground">
+            <span>By</span>
+            <Link
+              href={`/directory/${post.author_id}`}
+              className="font-sans text-sm font-medium text-foreground hover:underline underline-offset-4"
+            >
+              {author?.full_name || 'Member'}
+            </Link>
+            {(author?.role === 'cr' || author?.role === 'admin') && (
+              <Badge variant="verified">{author.role.toUpperCase()}</Badge>
+            )}
+            {author?.student_id && <span>({author.student_id})</span>}
+          </div>
+        </CardHeader>
+        <CardContent className="prose-measure">
+          <RichPostBody content={post.body} />
+        </CardContent>
+      </Card>
+
+      {/* Accepted Answer */}
+      {acceptedAnswer && (
+        <section className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="font-serif text-lg font-medium text-foreground flex items-center gap-1.5">
+              <CheckCircle2 className="h-4 w-4 text-[var(--accent)]" strokeWidth={1.5} />
+              <span>Accepted answer</span>
+            </h2>
+            <span className="font-mono text-xs text-muted-foreground">
+              {acceptedAuthor?.full_name || 'Member'}
+            </span>
+          </div>
+          <GroupedList>
+            <div className="p-4 prose-measure">
+              <RichPostBody content={acceptedAnswer.body} />
+            </div>
+          </GroupedList>
+        </section>
+      )}
+
+      {/* New Comment Form or Closed Notice */}
+      {post.is_closed ? (
+        <Alert>
+          <AlertDescription className="flex items-center gap-2 text-xs sm:text-sm">
+            <Lock className="h-4 w-4 shrink-0 text-muted-foreground" strokeWidth={1.5} />
+            <span>
+              This discussion has been closed by the author or a moderator. New replies are
+              disabled.
+            </span>
+          </AlertDescription>
+        </Alert>
+      ) : (
+        <Card>
+          <CardHeader className="pb-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <CardTitle className="text-lg">Write a response</CardTitle>
+              <div className="flex items-center gap-1.5">
+                <select
+                  aria-label="Code language"
+                  value={codeLang}
+                  onChange={(e) => setCodeLang(e.target.value)}
+                  className="h-7 rounded-[6px] border border-border bg-surface px-2 font-mono text-xs text-foreground"
+                >
+                  {CODE_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang.toUpperCase()}
+                    </option>
+                  ))}
+                </select>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 text-xs"
+                  onClick={handleInsertCodeTemplate}
+                >
+                  <Code2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                  <span>Insert code block</span>
+                </Button>
+              </div>
+            </div>
           </CardHeader>
           <CardContent>
-            <RichPostBody content={post.body} />
+            <form onSubmit={(e) => handleAddComment(e, null)} className="space-y-3">
+              <textarea
+                rows={4}
+                className="w-full rounded-[6px] border border-border bg-surface px-3 py-2 text-sm text-foreground placeholder:text-muted-foreground"
+                placeholder="Write your answer or explanation..."
+                value={newComment}
+                onChange={(e) => setNewComment(e.target.value)}
+                required
+              />
+              <Button type="submit">Post response</Button>
+            </form>
           </CardContent>
         </Card>
+      )}
 
-        {/* Pinned Accepted Answer (Works for both Text & Code) */}
-        {acceptedAnswer && (
-          <Card className="border-emerald-600/40 bg-emerald-600/5 shadow-2xs">
-            <CardHeader className="pb-2">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 text-emerald-600 dark:text-emerald-400 font-semibold text-sm">
-                  <CheckCircle2 className="h-4 w-4" />
-                  <span>Accepted Answer</span>
-                </div>
-                <span className="text-xs text-muted-foreground">
-                  Answered by{' '}
-                  <Link
-                    href={`/directory/${acceptedAnswer.author_id}`}
-                    className="font-medium text-foreground hover:underline"
-                  >
-                    {acceptedAuthor?.full_name || 'Member'}
-                  </Link>
-                </span>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <RichPostBody content={acceptedAnswer.body} />
-            </CardContent>
-          </Card>
-        )}
+      {/* Discussion & Nested Replies */}
+      <section className="space-y-3">
+        <h2 className="font-serif text-lg font-medium text-foreground">
+          Discussion ({comments.length})
+        </h2>
 
-        {/* Add Top-Level Comment (Hidden/Locked if Issue is Closed) */}
-        {post.is_closed ? (
-          <Alert>
-            <AlertDescription className="flex items-center gap-2 text-xs sm:text-sm">
-              <Lock className="h-4 w-4 shrink-0" />
-              <span>
-                This discussion has been closed by the author or a moderator. New replies are
-                disabled.
-              </span>
-            </AlertDescription>
-          </Alert>
+        {topLevelComments.length === 0 ? (
+          <GroupedList>
+            <div className="px-4 py-6 text-sm text-muted-foreground">
+              No replies yet. Start the conversation above.
+            </div>
+          </GroupedList>
         ) : (
-          <Card className="border-border bg-card shadow-2xs">
-            <CardHeader className="pb-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <CardTitle className="text-base">Write a Response</CardTitle>
-                <div className="flex items-center gap-1.5">
-                  <select
-                    aria-label="Code language"
-                    value={codeLang}
-                    onChange={(e) => setCodeLang(e.target.value)}
-                    className="h-8 rounded-md border border-input bg-background px-2 font-mono text-xs text-foreground"
-                  >
-                    {CODE_LANGUAGES.map((lang) => (
-                      <option key={lang} value={lang}>
-                        {lang.toUpperCase()}
-                      </option>
-                    ))}
-                  </select>
-                  <Button
-                    type="button"
-                    size="sm"
-                    variant="outline"
-                    className="h-8 text-xs"
-                    onClick={handleInsertCodeTemplate}
-                  >
-                    <Code2 className="w-3.5 h-3.5 mr-1" />
-                    Insert Code Block
-                  </Button>
-                </div>
-              </div>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={(e) => handleAddComment(e, null)} className="space-y-3">
-                <textarea
-                  rows={4}
-                  className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm text-foreground shadow-2xs placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-                  placeholder="Write your answer or explanation... (Use the optional Code Block button above if sharing C/C++, Java, or Python code)"
-                  value={newComment}
-                  onChange={(e) => setNewComment(e.target.value)}
-                  required
-                />
-                <Button type="submit">Post Response</Button>
-              </form>
-            </CardContent>
-          </Card>
-        )}
+          <GroupedList>
+            {topLevelComments.map((comment) => {
+              const cAuthor = Array.isArray(comment.profiles)
+                ? comment.profiles[0]
+                : comment.profiles;
+              const replies = getReplies(comment.id);
+              const isAccepted = post.solved_comment_id === comment.id;
+              const canDeleteComment =
+                currentUserId === comment.author_id ||
+                currentRole === 'moderator' ||
+                currentRole === 'admin';
 
-        {/* Comments & Nested Replies */}
-        <div className="space-y-3">
-          <h2 className="text-base font-semibold text-foreground">
-            Discussion ({comments.length})
-          </h2>
-          {topLevelComments.map((comment) => {
-            const cAuthor = Array.isArray(comment.profiles)
-              ? comment.profiles[0]
-              : comment.profiles;
-            const replies = getReplies(comment.id);
-            const isAccepted = post.solved_comment_id === comment.id;
-            const canDeleteComment =
-              currentUserId === comment.author_id ||
-              currentRole === 'moderator' ||
-              currentRole === 'admin';
-
-            return (
-              <Card
-                key={comment.id}
-                className={`shadow-2xs ${
-                  isAccepted ? 'border-emerald-600/50 bg-emerald-600/5' : 'border-border bg-card'
-                }`}
-              >
-                <CardContent className="pt-5 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <div className="flex items-center gap-2">
-                      <span>
-                        <Link
-                          href={`/directory/${comment.author_id}`}
-                          className="font-semibold text-foreground hover:text-primary hover:underline"
-                        >
-                          {cAuthor?.full_name || 'Member'}
-                        </Link>{' '}
-                        {cAuthor?.student_id ? (
-                          <span className="font-mono">({cAuthor.student_id})</span>
-                        ) : (
-                          ''
-                        )}
-                      </span>
+              return (
+                <div key={comment.id} className="px-4 py-4 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted-foreground">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Link
+                        href={`/directory/${comment.author_id}`}
+                        className="font-sans text-sm font-medium text-foreground hover:underline underline-offset-4"
+                      >
+                        {cAuthor?.full_name || 'Member'}
+                      </Link>
+                      {(cAuthor?.role === 'cr' || cAuthor?.role === 'admin') && (
+                        <Badge variant="verified">{cAuthor.role.toUpperCase()}</Badge>
+                      )}
+                      {cAuthor?.student_id && <span>({cAuthor.student_id})</span>}
                       {isAccepted && (
-                        <Badge className="bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 border-emerald-600/30 text-[11px]">
-                          <CheckCircle2 className="w-3 h-3 mr-1" />
+                        <Badge variant="outline">
+                          <CheckCircle2 className="w-3 h-3 mr-1" strokeWidth={1.5} />
                           Answer
                         </Badge>
                       )}
@@ -529,18 +499,20 @@ export default function PostThreadPage() {
                     <span>{new Date(comment.created_at).toLocaleString()}</span>
                   </div>
 
-                  <RichPostBody content={comment.body} />
+                  <div className="prose-measure">
+                    <RichPostBody content={comment.body} />
+                  </div>
 
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <div className="flex flex-wrap items-center gap-2">
                     {canManagePost && (
                       <Button
                         size="sm"
                         variant={isAccepted ? 'secondary' : 'ghost'}
-                        className="h-7 px-2 text-xs text-emerald-600 dark:text-emerald-400"
+                        className="h-7 px-2 text-xs"
                         onClick={() => handleToggleAnswer(comment.id)}
                       >
-                        <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                        {isAccepted ? 'Unmark Answer' : 'Mark as Answer'}
+                        <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>{isAccepted ? 'Unmark answer' : 'Mark as answer'}</span>
                       </Button>
                     )}
 
@@ -554,15 +526,15 @@ export default function PostThreadPage() {
                           setReplyBody('');
                         }}
                       >
-                        <Reply className="w-3.5 h-3.5 mr-1" />
-                        Reply
+                        <Reply className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>Reply</span>
                       </Button>
                     )}
 
                     <Button
                       size="sm"
                       variant="ghost"
-                      className="h-7 px-2 text-xs text-muted-foreground hover:text-destructive"
+                      className="h-7 px-2 text-xs text-muted-foreground hover:text-[var(--error)]"
                       onClick={() => {
                         setReportingCommentId(
                           reportingCommentId === comment.id ? null : comment.id
@@ -570,19 +542,19 @@ export default function PostThreadPage() {
                         setReportReason('');
                       }}
                     >
-                      <Flag className="w-3.5 h-3.5 mr-1" />
-                      Report
+                      <Flag className="w-3 h-3" strokeWidth={1.5} />
+                      <span>Report</span>
                     </Button>
 
                     {canDeleteComment && (
                       <Button
                         size="sm"
                         variant="ghost"
-                        className="h-7 px-2 text-xs text-destructive"
+                        className="h-7 px-2 text-xs text-[var(--error)]"
                         onClick={() => handleSoftDeleteComment(comment.id)}
                       >
-                        <Trash2 className="w-3.5 h-3.5 mr-1" />
-                        Delete
+                        <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                        <span>Delete</span>
                       </Button>
                     )}
                   </div>
@@ -590,7 +562,7 @@ export default function PostThreadPage() {
                   {replyingToId === comment.id && !post.is_closed && (
                     <form
                       onSubmit={(e) => handleAddComment(e, comment.id)}
-                      className="flex gap-2 pl-4 border-l-2 border-primary/50"
+                      className="flex gap-2 pl-4 border-l border-border"
                     >
                       <Input
                         placeholder={`Reply to ${cAuthor?.full_name || 'comment'}...`}
@@ -623,7 +595,7 @@ export default function PostThreadPage() {
 
                   {/* Nested Replies */}
                   {replies.length > 0 && (
-                    <div className="ml-4 sm:ml-6 pl-4 border-l-2 border-border space-y-2.5 pt-2">
+                    <div className="ml-4 sm:ml-6 pl-4 border-l border-border divide-y divide-border">
                       {replies.map((reply) => {
                         const rAuthor = Array.isArray(reply.profiles)
                           ? reply.profiles[0]
@@ -635,60 +607,47 @@ export default function PostThreadPage() {
                           currentRole === 'admin';
 
                         return (
-                          <div
-                            key={reply.id}
-                            className={`rounded-lg p-3 space-y-1.5 border ${
-                              isReplyAccepted
-                                ? 'border-emerald-600/50 bg-emerald-600/10'
-                                : 'border-border/50 bg-muted/60'
-                            }`}
-                          >
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                              <div className="flex items-center gap-2">
-                                <span>
-                                  <Link
-                                    href={`/directory/${reply.author_id}`}
-                                    className="font-semibold text-foreground hover:text-primary hover:underline"
-                                  >
-                                    {rAuthor?.full_name || 'Member'}
-                                  </Link>{' '}
-                                  {rAuthor?.student_id ? (
-                                    <span className="font-mono">({rAuthor.student_id})</span>
-                                  ) : (
-                                    ''
-                                  )}
-                                </span>
-                                {isReplyAccepted && (
-                                  <Badge className="bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 border-emerald-600/30 text-[10px]">
-                                    Answer
-                                  </Badge>
-                                )}
+                          <div key={reply.id} className="py-3 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-xs text-muted-foreground">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  href={`/directory/${reply.author_id}`}
+                                  className="font-sans text-xs font-medium text-foreground hover:underline underline-offset-4"
+                                >
+                                  {rAuthor?.full_name || 'Member'}
+                                </Link>
+                                {rAuthor?.student_id && <span>({rAuthor.student_id})</span>}
+                                {isReplyAccepted && <Badge variant="outline">Answer</Badge>}
                               </div>
                               <span>{new Date(reply.created_at).toLocaleString()}</span>
                             </div>
 
-                            <RichPostBody content={reply.body} />
+                            <div className="prose-measure">
+                              <RichPostBody content={reply.body} />
+                            </div>
 
                             <div className="flex items-center gap-2">
                               {canManagePost && (
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  className="h-6 px-1.5 text-xs text-emerald-600 dark:text-emerald-400"
+                                  className="h-6 px-1.5 text-xs"
                                   onClick={() => handleToggleAnswer(reply.id)}
                                 >
-                                  <CheckCircle2 className="w-3 h-3 mr-1" />
-                                  {isReplyAccepted ? 'Unmark Answer' : 'Mark as Answer'}
+                                  <CheckCircle2 className="w-3 h-3" strokeWidth={1.5} />
+                                  <span>
+                                    {isReplyAccepted ? 'Unmark answer' : 'Mark as answer'}
+                                  </span>
                                 </Button>
                               )}
                               {canDeleteReply && (
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  className="h-6 px-1.5 text-xs text-destructive"
+                                  className="h-6 px-1.5 text-xs text-[var(--error)]"
                                   onClick={() => handleSoftDeleteComment(reply.id)}
                                 >
-                                  Delete Reply
+                                  Delete reply
                                 </Button>
                               )}
                             </div>
@@ -697,12 +656,12 @@ export default function PostThreadPage() {
                       })}
                     </div>
                   )}
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
-      </main>
-    </div>
+                </div>
+              );
+            })}
+          </GroupedList>
+        )}
+      </section>
+    </PageShell>
   );
 }

@@ -3,14 +3,14 @@
 import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { PageShell, GroupedList } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ArrowLeft, Camera, Trash2, UserCog, Users } from 'lucide-react';
+import { Camera, Trash2, Users } from 'lucide-react';
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
 
@@ -73,7 +73,7 @@ export default function ProfilePage() {
       const sec = Array.isArray(prof.sections) ? prof.sections[0] : prof.sections;
       if (sec) {
         setSectionLabel(
-          `Batch ${sec.batch_number} — Section ${sec.section_name} (Semester ${sec.current_semester})`
+          `Batch ${sec.batch_number} · Sec ${sec.section_name} · Sem ${sec.current_semester}`
         );
       }
     }
@@ -128,7 +128,7 @@ export default function ProfilePage() {
       }
 
       setAvatarUrl(nextUrl);
-      setMessage({ type: 'success', text: 'Profile photo updated!' });
+      setMessage({ type: 'success', text: 'Profile photo updated.' });
     } finally {
       setUploadingAvatar(false);
     }
@@ -180,7 +180,7 @@ export default function ProfilePage() {
       return;
     }
 
-    setMessage({ type: 'success', text: 'Profile updated successfully!' });
+    setMessage({ type: 'success', text: 'Profile updated.' });
   };
 
   const handleChangePassword = async (e: React.FormEvent) => {
@@ -207,7 +207,7 @@ export default function ProfilePage() {
 
     setNewPassword('');
     setConfirmPassword('');
-    setMessage({ type: 'success', text: 'Password updated successfully!' });
+    setMessage({ type: 'success', text: 'Password updated.' });
   };
 
   const handleUpdateEmail = async (e: React.FormEvent) => {
@@ -238,7 +238,7 @@ export default function ProfilePage() {
     setNewEmail('');
     setMessage({
       type: 'success',
-      text: 'Confirmation link sent to your new @bscse.puc.ac.bd inbox! Click it to complete the email update.',
+      text: 'Confirmation link sent to your @bscse.puc.ac.bd inbox.',
     });
   };
 
@@ -249,270 +249,247 @@ export default function ProfilePage() {
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
+  const isVerifiedRole = role === 'cr' || role === 'admin';
+
   if (loading) {
     return (
-      <div className="min-h-screen bg-background text-foreground p-6 text-sm text-muted-foreground">
-        Loading profile...
-      </div>
+      <PageShell title="My profile" backHref="/dashboard">
+        <p className="font-mono text-xs text-muted-foreground">Loading profile...</p>
+      </PageShell>
     );
   }
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-3xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
-              <UserCog className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none">
-                My Profile &amp; Account
-              </h1>
-              <p className="text-xs text-muted-foreground mt-1">
-                {sectionLabel || 'PUC CSE Student'}
-              </p>
-            </div>
-          </div>
+    <PageShell
+      title="My profile"
+      subtitle={sectionLabel || 'PUC CSE student'}
+      backHref="/dashboard"
+      actions={
+        <Link
+          href="/directory"
+          className="inline-flex h-8 items-center justify-center gap-1.5 rounded-[6px] border border-border bg-surface px-3 text-xs font-medium text-foreground transition-colors hover:bg-[var(--marker)]"
+        >
+          <Users className="h-3.5 w-3.5" strokeWidth={1.5} />
+          <span className="hidden sm:inline">Directory</span>
+        </Link>
+      }
+    >
+      {message && (
+        <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
+          <AlertDescription>{message.text}</AlertDescription>
+        </Alert>
+      )}
 
-          <div className="flex items-center gap-2">
-            <Link
-              href="/directory"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md bg-secondary px-3.5 text-sm font-medium text-secondary-foreground shadow-2xs transition hover:bg-secondary/80"
-            >
-              <Users className="h-4 w-4" />
-              <span className="hidden sm:inline">Directory</span>
-            </Link>
-            <ThemeToggle />
-            <Link
-              href="/dashboard"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Dashboard</span>
-            </Link>
-          </div>
+      {/* University Record */}
+      <section className="space-y-3">
+        <div className="flex items-center justify-between">
+          <h2 className="font-serif text-lg font-medium text-foreground">University record</h2>
+          <Badge variant={isVerifiedRole ? 'verified' : 'outline'}>{role.toUpperCase()}</Badge>
         </div>
-      </header>
 
-      <main className="mx-auto max-w-3xl px-4 sm:px-6 py-7 space-y-6">
-        {message && (
-          <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
-            <AlertDescription>{message.text}</AlertDescription>
-          </Alert>
-        )}
+        <GroupedList className="grid sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-border">
+          <div className="px-4 py-3.5">
+            <p className="font-mono text-xs text-muted-foreground">Student ID</p>
+            <p className="mt-1 font-mono text-sm font-medium text-foreground">{studentId}</p>
+          </div>
+          <div className="px-4 py-3.5">
+            <p className="font-mono text-xs text-muted-foreground">University email</p>
+            <p className="mt-1 font-mono text-sm font-medium text-foreground break-all">{email}</p>
+          </div>
+        </GroupedList>
 
-        {/* Academic Identity (Read-only) */}
-        <Card className="border-border bg-card shadow-2xs">
-          <CardHeader>
-            <div className="flex items-center justify-between gap-2">
-              <CardTitle className="text-base">University Record</CardTitle>
-              <Badge className="uppercase">{role}</Badge>
-            </div>
-            <CardDescription>
-              Your Student ID, email, and section are verified by your CR or System Admin.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid sm:grid-cols-2 gap-4 text-sm">
-            <div className="rounded-lg bg-muted/60 p-3">
-              <p className="text-xs text-muted-foreground">Student ID</p>
-              <p className="mt-1 font-mono font-medium text-foreground">{studentId}</p>
-            </div>
-            <div className="rounded-lg bg-muted/60 p-3">
-              <p className="text-xs text-muted-foreground">University Email</p>
-              <p className="mt-1 font-mono font-medium text-foreground break-all">{email}</p>
-            </div>
-          </CardContent>
-          {email.endsWith('@gmail.com') && (
-            <CardContent className="pt-0 border-t border-border/70 mt-4">
-              <form onSubmit={handleUpdateEmail} className="space-y-2 pt-4">
+        {email.endsWith('@gmail.com') && (
+          <Card>
+            <CardContent className="pt-5">
+              <form onSubmit={handleUpdateEmail} className="space-y-2">
                 <Label htmlFor="upgradeEmail" className="text-xs font-medium">
-                  Received your official university email? Upgrade to @bscse.puc.ac.bd:
+                  Received your official university email? Link @bscse.puc.ac.bd:
                 </Label>
                 <div className="flex flex-wrap gap-2">
                   <Input
                     id="upgradeEmail"
                     type="email"
+                    className="max-w-sm font-mono"
                     placeholder="yourname@bscse.puc.ac.bd"
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
-                    className="max-w-sm"
                     required
                   />
                   <Button type="submit" size="sm" disabled={savingEmail}>
-                    {savingEmail ? 'Sending...' : 'Link University Email'}
+                    {savingEmail ? 'Sending...' : 'Link email'}
                   </Button>
                 </div>
               </form>
             </CardContent>
-          )}
-        </Card>
+          </Card>
+        )}
+      </section>
 
-        {/* Editable Profile Info & Photo */}
-        <Card className="border-border bg-card shadow-2xs">
-          <CardHeader>
-            <CardTitle className="text-base">Community Profile</CardTitle>
-            <CardDescription>
-              Visible to approved classmates in your section directory and forum threads.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-6">
-            {/* Profile Photo Uploader */}
-            <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border/70 bg-muted/40 p-4">
-              {avatarUrl ? (
-                <img
-                  src={avatarUrl}
-                  alt={fullName || 'Profile photo'}
-                  className="h-16 w-16 rounded-full object-cover border border-border shrink-0"
+      {/* Community Profile & Photo */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Community profile</CardTitle>
+          <CardDescription>
+            Visible to approved classmates in your section directory and forum threads.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-6">
+          <div className="flex flex-wrap items-center gap-4 rounded-[6px] border border-border bg-background p-4">
+            {avatarUrl ? (
+              <img
+                src={avatarUrl}
+                alt={fullName || 'Profile photo'}
+                className="h-14 w-14 rounded-[6px] object-cover border border-border shrink-0"
+              />
+            ) : (
+              <div className="flex h-14 w-14 items-center justify-center rounded-[6px] border border-border bg-surface font-mono text-base font-medium text-foreground shrink-0">
+                {initials}
+              </div>
+            )}
+
+            <div className="space-y-2 flex-1 min-w-[200px]">
+              <div>
+                <p className="text-sm font-medium text-foreground">Profile photo</p>
+                <p className="font-mono text-xs text-muted-foreground">
+                  JPG, PNG, WebP, or GIF · max 5 MB
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <Label
+                  htmlFor="avatarUpload"
+                  className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] bg-[var(--primary)] px-3 text-xs font-medium text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-hover)]"
+                >
+                  <Camera className="h-3.5 w-3.5" strokeWidth={1.5} />
+                  <span>{uploadingAvatar ? 'Uploading...' : 'Upload photo'}</span>
+                </Label>
+                <Input
+                  id="avatarUpload"
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  onChange={handleAvatarChange}
+                  disabled={uploadingAvatar}
+                  className="hidden"
                 />
-              ) : (
-                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 text-primary font-semibold text-lg border border-border shrink-0">
-                  {initials}
-                </div>
-              )}
 
-              <div className="space-y-2 flex-1 min-w-[200px]">
-                <div>
-                  <p className="text-sm font-medium text-foreground">Profile Photo</p>
-                  <p className="text-xs text-muted-foreground">
-                    JPG, PNG, WebP, or GIF • Max 5 MB
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-2">
-                  <Label
-                    htmlFor="avatarUpload"
-                    className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground shadow-2xs transition hover:bg-primary/90"
-                  >
-                    <Camera className="h-3.5 w-3.5" />
-                    <span>{uploadingAvatar ? 'Uploading...' : 'Upload Photo'}</span>
-                  </Label>
-                  <Input
-                    id="avatarUpload"
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp,image/gif"
-                    onChange={handleAvatarChange}
+                {avatarUrl && (
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    className="h-8 text-xs text-[var(--error)]"
+                    onClick={handleRemoveAvatar}
                     disabled={uploadingAvatar}
-                    className="hidden"
-                  />
+                  >
+                    <Trash2 className="h-3.5 w-3.5" strokeWidth={1.5} />
+                    <span>Remove</span>
+                  </Button>
+                )}
+              </div>
+            </div>
+          </div>
 
-                  {avatarUrl && (
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="ghost"
-                      className="h-8 text-xs text-destructive hover:bg-destructive/10"
-                      onClick={handleRemoveAvatar}
-                      disabled={uploadingAvatar}
-                    >
-                      <Trash2 className="h-3.5 w-3.5 mr-1" />
-                      Remove
-                    </Button>
-                  )}
-                </div>
+          <form onSubmit={handleSaveProfile} className="space-y-4">
+            <div className="space-y-1.5">
+              <Label htmlFor="fullName">Full name</Label>
+              <Input
+                id="fullName"
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                required
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="bio">Short bio (optional)</Label>
+              <Input
+                id="bio"
+                placeholder="e.g. CSE student interested in systems & algorithms"
+                value={bio}
+                onChange={(e) => setBio(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label htmlFor="skills">Skills &amp; interests (comma-separated)</Label>
+              <Input
+                id="skills"
+                placeholder="e.g. C++, Python, React, Competitive Programming"
+                value={skills}
+                onChange={(e) => setSkills(e.target.value)}
+              />
+            </div>
+
+            <div className="grid sm:grid-cols-2 gap-4">
+              <div className="space-y-1.5">
+                <Label htmlFor="github">GitHub profile URL (optional)</Label>
+                <Input
+                  id="github"
+                  type="url"
+                  className="font-mono"
+                  placeholder="https://github.com/username"
+                  value={githubUrl}
+                  onChange={(e) => setGithubUrl(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="linkedin">LinkedIn profile URL (optional)</Label>
+                <Input
+                  id="linkedin"
+                  type="url"
+                  className="font-mono"
+                  placeholder="https://linkedin.com/in/username"
+                  value={linkedinUrl}
+                  onChange={(e) => setLinkedinUrl(e.target.value)}
+                />
               </div>
             </div>
 
-            <form onSubmit={handleSaveProfile} className="space-y-4">
+            <Button type="submit" disabled={savingProfile}>
+              {savingProfile ? 'Saving...' : 'Save profile'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Change Password */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Change password</CardTitle>
+          <CardDescription>Update your account password (minimum 8 characters).</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <form onSubmit={handleChangePassword} className="space-y-4">
+            <div className="grid sm:grid-cols-2 gap-4">
               <div className="space-y-1.5">
-                <Label htmlFor="fullName">Full Name</Label>
+                <Label htmlFor="newPass">New password</Label>
                 <Input
-                  id="fullName"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
+                  id="newPass"
+                  type="password"
+                  minLength={8}
+                  value={newPassword}
+                  onChange={(e) => setNewPassword(e.target.value)}
                   required
                 />
               </div>
-
               <div className="space-y-1.5">
-                <Label htmlFor="bio">Short Bio (Optional)</Label>
+                <Label htmlFor="confirmPass">Confirm new password</Label>
                 <Input
-                  id="bio"
-                  placeholder="e.g. 2nd Year CSE student interested in backend & algorithms"
-                  value={bio}
-                  onChange={(e) => setBio(e.target.value)}
+                  id="confirmPass"
+                  type="password"
+                  minLength={8}
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
                 />
               </div>
-
-              <div className="space-y-1.5">
-                <Label htmlFor="skills">Skills &amp; Interests (Comma-separated)</Label>
-                <Input
-                  id="skills"
-                  placeholder="e.g. C++, Python, React, Competitive Programming"
-                  value={skills}
-                  onChange={(e) => setSkills(e.target.value)}
-                />
-              </div>
-
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="github">GitHub Profile URL (Optional)</Label>
-                  <Input
-                    id="github"
-                    type="url"
-                    placeholder="https://github.com/username"
-                    value={githubUrl}
-                    onChange={(e) => setGithubUrl(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="linkedin">LinkedIn Profile URL (Optional)</Label>
-                  <Input
-                    id="linkedin"
-                    type="url"
-                    placeholder="https://linkedin.com/in/username"
-                    value={linkedinUrl}
-                    onChange={(e) => setLinkedinUrl(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <Button type="submit" disabled={savingProfile}>
-                {savingProfile ? 'Saving...' : 'Save Profile'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-
-        {/* Change Password */}
-        <Card className="border-border bg-card shadow-2xs">
-          <CardHeader>
-            <CardTitle className="text-base">Change Password</CardTitle>
-            <CardDescription>Update your account password (minimum 8 characters).</CardDescription>
-          </CardHeader>
-          <CardContent>
-            <form onSubmit={handleChangePassword} className="space-y-4">
-              <div className="grid sm:grid-cols-2 gap-4">
-                <div className="space-y-1.5">
-                  <Label htmlFor="newPass">New Password</Label>
-                  <Input
-                    id="newPass"
-                    type="password"
-                    minLength={8}
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    required
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <Label htmlFor="confirmPass">Confirm New Password</Label>
-                  <Input
-                    id="confirmPass"
-                    type="password"
-                    minLength={8}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    required
-                  />
-                </div>
-              </div>
-              <Button type="submit" variant="secondary" disabled={savingPassword}>
-                {savingPassword ? 'Updating...' : 'Update Password'}
-              </Button>
-            </form>
-          </CardContent>
-        </Card>
-      </main>
-    </div>
+            </div>
+            <Button type="submit" variant="outline" disabled={savingPassword}>
+              {savingPassword ? 'Updating...' : 'Update password'}
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+    </PageShell>
   );
 }

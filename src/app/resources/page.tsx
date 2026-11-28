@@ -1,9 +1,8 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
-import { ThemeToggle } from '@/components/theme-toggle';
+import { PageShell, GroupedList } from '@/components/page-shell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -12,12 +11,9 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
-  ArrowLeft,
-  BookOpen,
   CheckCircle2,
   Download,
   ExternalLink,
-  FileText,
   Search,
   Trash2,
   Upload,
@@ -112,7 +108,7 @@ export default function SectionResourcesPage() {
 
       const sec = Array.isArray(prof.sections) ? prof.sections[0] : prof.sections;
       if (sec) {
-        setSectionLabel(`Batch ${sec.batch_number} — Section ${sec.section_name}`);
+        setSectionLabel(`Batch ${sec.batch_number} · Sec ${sec.section_name}`);
         setCurrentSemester(sec.current_semester);
         setSemester(String(sec.current_semester));
       }
@@ -171,7 +167,7 @@ export default function SectionResourcesPage() {
       if (selectedFile.size > MAX_FILE_BYTES) {
         setMessage({
           type: 'error',
-          text: 'File exceeds the 20 MB limit. Please upload to Google Drive/OneDrive and share as an External Link instead.',
+          text: 'File exceeds the 20 MB limit. Upload to Google Drive/OneDrive and share as a link instead.',
         });
         return;
       }
@@ -240,8 +236,8 @@ export default function SectionResourcesPage() {
       type: 'success',
       text:
         initialStatus === 'approved'
-          ? 'Resource published directly to your section!'
-          : 'Resource submitted! It will become visible to your section once your CR approves it.',
+          ? 'Resource published to your section.'
+          : 'Resource submitted for CR review.',
     });
     loadResources();
   };
@@ -312,434 +308,390 @@ export default function SectionResourcesPage() {
   };
 
   return (
-    <div className="min-h-screen bg-background text-foreground">
-      {/* Header */}
-      <header className="sticky top-0 z-20 border-b border-border bg-card/85 backdrop-blur-md">
-        <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-primary text-primary-foreground shadow-2xs">
-              <BookOpen className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-base sm:text-lg font-bold tracking-tight leading-none">
-                Section Study Resources
-              </h1>
-              <p className="text-xs text-muted-foreground mt-1">
-                {sectionLabel
-                  ? `${sectionLabel} • Current Semester ${currentSemester} (Private to your section)`
-                  : 'Private Section Resource Repository'}
-              </p>
-            </div>
-          </div>
+    <PageShell
+      title="Section resources"
+      subtitle={
+        sectionLabel
+          ? `${sectionLabel} · Current Semester ${currentSemester}`
+          : 'Section study repository'
+      }
+      backHref="/dashboard"
+      actions={
+        <Button size="sm" onClick={() => setShowUploadForm((prev) => !prev)}>
+          <Upload className="w-3.5 h-3.5" strokeWidth={1.5} />
+          <span>{showUploadForm ? 'Close form' : 'Share resource'}</span>
+        </Button>
+      }
+    >
+      {message && (
+        <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
+          <AlertDescription>{message.text}</AlertDescription>
+        </Alert>
+      )}
 
-          <div className="flex items-center gap-2">
-            <Button
-              size="sm"
-              onClick={() => setShowUploadForm((prev) => !prev)}
-              className="gap-1.5"
-            >
-              <Upload className="w-4 h-4" />
-              <span>{showUploadForm ? 'Close Form' : 'Share Resource'}</span>
-            </Button>
-            <ThemeToggle />
-            <Link
-              href="/dashboard"
-              className="inline-flex h-9 items-center justify-center gap-1.5 rounded-md border border-border bg-card px-3.5 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
-            >
-              <ArrowLeft className="h-4 w-4" />
-              <span>Dashboard</span>
-            </Link>
-          </div>
-        </div>
-      </header>
+      {/* Submit New Resource Form */}
+      {showUploadForm && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Share a study resource</CardTitle>
+            <CardDescription>
+              Upload files up to 20 MB directly, or paste an external link (Google Drive, OneDrive,
+              GitHub) for larger files.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form onSubmit={handleSubmitResource} className="space-y-4">
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={storageMode === 'file' ? 'default' : 'outline'}
+                  onClick={() => setStorageMode('file')}
+                >
+                  Direct file upload (max 20 MB)
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant={storageMode === 'link' ? 'default' : 'outline'}
+                  onClick={() => setStorageMode('link')}
+                >
+                  External link (Drive / GitHub)
+                </Button>
+              </div>
 
-      <main className="mx-auto max-w-5xl px-4 sm:px-6 py-7 space-y-6">
-        {message && (
-          <Alert variant={message.type === 'error' ? 'destructive' : 'default'}>
-            <AlertDescription>{message.text}</AlertDescription>
-          </Alert>
-        )}
-
-        {/* Submit New Resource Form */}
-        {showUploadForm && (
-          <Card className="border-border bg-card shadow-2xs">
-            <CardHeader>
-              <CardTitle>Share a Study Resource</CardTitle>
-              <CardDescription>
-                Upload files up to <strong>20 MB</strong> directly, or paste an external link
-                (Google Drive, OneDrive, GitHub) for larger files.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form onSubmit={handleSubmitResource} className="space-y-4">
-                <div className="flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant={storageMode === 'file' ? 'default' : 'outline'}
-                    onClick={() => setStorageMode('file')}
-                  >
-                    Direct File Upload (Max 20 MB)
-                  </Button>
-                  <Button
-                    type="button"
-                    variant={storageMode === 'link' ? 'default' : 'outline'}
-                    onClick={() => setStorageMode('link')}
-                  >
-                    External Link (Drive / GitHub)
-                  </Button>
-                </div>
-
-                <div className="grid sm:grid-cols-3 gap-4">
-                  <div className="space-y-1.5">
-                    <Label htmlFor="courseCode">Course Code</Label>
-                    <Input
-                      id="courseCode"
-                      placeholder="e.g. CSE-2101"
-                      value={courseCode}
-                      onChange={(e) => setCourseCode(e.target.value)}
-                      required
-                    />
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label>Semester</Label>
-                    <Select
-                      value={semester}
-                      onValueChange={(val) => {
-                        if (val) setSemester(val);
-                      }}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select semester">
-                          Semester {semester}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
-                          <SelectItem key={s} value={String(s)}>
-                            Semester {s}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-
-                  <div className="space-y-1.5">
-                    <Label>Resource Type</Label>
-                    <Select
-                      value={resourceType}
-                      onValueChange={(val) => {
-                        if (val) setResourceType(val);
-                      }}
-                    >
-                      <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select type">
-                          {RESOURCE_TYPES[resourceType] || 'Select type'}
-                        </SelectValue>
-                      </SelectTrigger>
-                      <SelectContent>
-                        {Object.entries(RESOURCE_TYPES).map(([key, label]) => (
-                          <SelectItem key={key} value={key}>
-                            {label}
-                          </SelectItem>
-                        ))}
-                      </SelectContent>
-                    </Select>
-                  </div>
-                </div>
-
+              <div className="grid sm:grid-cols-3 gap-4">
                 <div className="space-y-1.5">
-                  <Label htmlFor="resTitle">Resource Title</Label>
+                  <Label htmlFor="courseCode">Course code</Label>
                   <Input
-                    id="resTitle"
-                    placeholder="e.g. Mid-Term Lecture Slides (Week 1–6)"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
+                    id="courseCode"
+                    className="font-mono"
+                    placeholder="e.g. CSE-2101"
+                    value={courseCode}
+                    onChange={(e) => setCourseCode(e.target.value)}
                     required
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="resDesc">Description (Optional)</Label>
-                  <Input
-                    id="resDesc"
-                    placeholder="Short note on topics covered or instructor name"
-                    value={description}
-                    onChange={(e) => setDescription(e.target.value)}
-                  />
+                  <Label>Semester</Label>
+                  <Select
+                    value={semester}
+                    onValueChange={(val) => {
+                      if (val) setSemester(val);
+                    }}
+                  >
+                    <SelectTrigger className="w-full bg-surface border-border">
+                      <SelectValue placeholder="Select semester">
+                        Semester {semester}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
+                        <SelectItem key={s} value={String(s)}>
+                          Semester {s}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
-                {storageMode === 'file' ? (
-                  <div className="space-y-1.5" key="file-mode">
-                    <Label htmlFor="fileUpload">Choose File (Max 20 MB)</Label>
-                    <Input
-                      key="file-input"
-                      id="fileUpload"
-                      type="file"
-                      onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-                      required
-                    />
-                    {selectedFile && (
-                      <p className="text-xs text-muted-foreground">
-                        Selected: {selectedFile.name} ({formatSize(selectedFile.size)})
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <div className="space-y-1.5" key="link-mode">
-                    <Label htmlFor="extUrl">External URL</Label>
-                    <Input
-                      key="url-input"
-                      id="extUrl"
-                      type="url"
-                      placeholder="https://drive.google.com/..."
-                      value={externalUrl ?? ''}
-                      onChange={(e) => setExternalUrl(e.target.value)}
-                      required
-                    />
-                  </div>
-                )}
-
-                <div className="flex justify-end gap-2">
-                  <Button
-                    type="button"
-                    variant="outline"
-                    onClick={() => setShowUploadForm(false)}
+                <div className="space-y-1.5">
+                  <Label>Resource type</Label>
+                  <Select
+                    value={resourceType}
+                    onValueChange={(val) => {
+                      if (val) setResourceType(val);
+                    }}
                   >
-                    Cancel
-                  </Button>
-                  <Button type="submit" disabled={submitting}>
-                    {submitting ? 'Submitting...' : 'Submit Resource'}
-                  </Button>
+                    <SelectTrigger className="w-full bg-surface border-border">
+                      <SelectValue placeholder="Select type">
+                        {RESOURCE_TYPES[resourceType] || 'Select type'}
+                      </SelectValue>
+                    </SelectTrigger>
+                    <SelectContent>
+                      {Object.entries(RESOURCE_TYPES).map(([key, label]) => (
+                        <SelectItem key={key} value={key}>
+                          {label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
-              </form>
-            </CardContent>
-          </Card>
-        )}
+              </div>
 
-        {/* CR / Moderator Pending Approval Queue */}
-        {canModerate && pendingResources.length > 0 && (
-          <Card className="border-amber-500/40 bg-amber-500/10 shadow-2xs">
-            <CardHeader>
-              <CardTitle className="text-base text-foreground">
-                Pending Section Submissions ({pendingResources.length})
-              </CardTitle>
-              <CardDescription>
-                Review classmate uploads before publishing them to your section.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="space-y-3">
-              {pendingResources.map((item) => {
-                const uploader = Array.isArray(item.profiles)
-                  ? item.profiles[0]
-                  : item.profiles;
-                return (
-                  <div
-                    key={item.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card p-3.5"
-                  >
-                    <div className="space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Badge variant="outline" className="font-mono">
-                          {item.course_code}
-                        </Badge>
-                        <Badge variant="secondary">Sem {item.semester}</Badge>
-                        <span className="font-medium text-sm text-foreground">{item.title}</span>
-                      </div>
-                      <p className="text-xs text-muted-foreground">
-                        Uploaded by {uploader?.full_name || 'Student'} ({uploader?.student_id}) •{' '}
-                        {item.storage_mode === 'file'
-                          ? `${item.file_name} (${formatSize(item.file_size_bytes)})`
-                          : item.external_url}
-                      </p>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      {item.storage_mode === 'file' && item.file_path ? (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          onClick={() => handleDownloadFile(item.file_path!)}
-                        >
-                          Preview
-                        </Button>
-                      ) : item.external_url ? (
-                        <a
-                          href={item.external_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-8 items-center justify-center rounded-md border border-border bg-background px-3 text-xs font-medium text-foreground hover:bg-accent"
-                        >
-                          Open Link
-                        </a>
-                      ) : null}
-
-                      <Button size="sm" onClick={() => handleReviewStatus(item.id, 'approved')}>
-                        <CheckCircle2 className="w-3.5 h-3.5 mr-1" />
-                        Approve
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="destructive"
-                        onClick={() => handleReviewStatus(item.id, 'rejected')}
-                      >
-                        <XCircle className="w-3.5 h-3.5 mr-1" />
-                        Reject
-                      </Button>
-                    </div>
-                  </div>
-                );
-              })}
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Search & Filters */}
-        <Card className="border-border bg-card shadow-2xs">
-          <CardContent className="pt-6 space-y-4">
-            <div className="grid sm:grid-cols-3 gap-3">
-              <div className="sm:col-span-2 relative">
-                <Search className="w-4 h-4 text-muted-foreground absolute left-3 top-3" />
+              <div className="space-y-1.5">
+                <Label htmlFor="resTitle">Title</Label>
                 <Input
-                  className="pl-9 bg-background border-border"
-                  placeholder="Search by course code (e.g. CSE-2101) or title..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
+                  id="resTitle"
+                  placeholder="e.g. Mid-term lecture slides (weeks 1–6)"
+                  value={title}
+                  onChange={(e) => setTitle(e.target.value)}
+                  required
                 />
               </div>
 
-              <Select
-                value={semesterFilter}
-                onValueChange={(val) => {
-                  if (val) setSemesterFilter(val);
-                }}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder="Filter semester">
-                    {semesterFilter === 'all' ? 'All Semesters' : `Semester ${semesterFilter}`}
-                  </SelectValue>
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">All Semesters</SelectItem>
-                  {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
-                    <SelectItem key={s} value={String(s)}>
-                      Semester {s}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="resDesc">Description (optional)</Label>
+                <Input
+                  id="resDesc"
+                  placeholder="Topics covered or course teacher"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                />
+              </div>
 
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant={typeFilter === 'all' ? 'default' : 'outline'}
-                onClick={() => setTypeFilter('all')}
-              >
-                All Types
-              </Button>
-              {Object.entries(RESOURCE_TYPES).map(([key, label]) => (
-                <Button
-                  key={key}
-                  size="sm"
-                  variant={typeFilter === key ? 'default' : 'outline'}
-                  onClick={() => setTypeFilter(key)}
-                >
-                  {label}
+              {storageMode === 'file' ? (
+                <div className="space-y-1.5" key="file-mode">
+                  <Label htmlFor="fileUpload">File (max 20 MB)</Label>
+                  <Input
+                    key="file-input"
+                    id="fileUpload"
+                    type="file"
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
+                    required
+                  />
+                  {selectedFile && (
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {selectedFile.name} · {formatSize(selectedFile.size)}
+                    </p>
+                  )}
+                </div>
+              ) : (
+                <div className="space-y-1.5" key="link-mode">
+                  <Label htmlFor="extUrl">External URL</Label>
+                  <Input
+                    key="url-input"
+                    id="extUrl"
+                    type="url"
+                    className="font-mono"
+                    placeholder="https://drive.google.com/..."
+                    value={externalUrl ?? ''}
+                    onChange={(e) => setExternalUrl(e.target.value)}
+                    required
+                  />
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setShowUploadForm(false)}>
+                  Cancel
                 </Button>
-              ))}
-            </div>
+                <Button type="submit" disabled={submitting}>
+                  {submitting ? 'Submitting...' : 'Submit resource'}
+                </Button>
+              </div>
+            </form>
           </CardContent>
         </Card>
+      )}
 
-        {/* Resource List */}
-        {loading ? (
-          <p className="text-sm text-muted-foreground">Loading section resources...</p>
-        ) : visibleResources.length === 0 ? (
-          <Card className="border-border bg-card">
-            <CardContent className="py-10 text-center text-sm text-muted-foreground">
-              No resources found for your section matching these filters.
-            </CardContent>
-          </Card>
-        ) : (
-          <div className="grid sm:grid-cols-2 gap-4">
-            {visibleResources.map((item) => {
+      {/* CR / Moderator Pending Queue */}
+      {canModerate && pendingResources.length > 0 && (
+        <section className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-serif text-lg font-medium text-foreground">
+              Pending submissions
+            </h2>
+            <Badge variant="verified">{pendingResources.length} pending</Badge>
+          </div>
+
+          <GroupedList>
+            {pendingResources.map((item) => {
               const uploader = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles;
-              const canDelete = item.uploaded_by === userId || canModerate;
-
               return (
-                <Card
+                <div
                   key={item.id}
-                  className="border-border bg-card shadow-2xs flex flex-col justify-between"
+                  className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5"
                 >
-                  <CardHeader className="pb-2">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <Badge className="font-mono">{item.course_code}</Badge>
-                        <Badge variant="secondary">Sem {item.semester}</Badge>
-                        <Badge variant="outline">
-                          {RESOURCE_TYPES[item.resource_type] || item.resource_type}
-                        </Badge>
-                      </div>
-                      {item.status !== 'approved' && (
-                        <Badge variant={item.status === 'rejected' ? 'destructive' : 'secondary'}>
-                          {item.status.toUpperCase()}
-                        </Badge>
-                      )}
-                    </div>
-                    <CardTitle className="text-base pt-1 text-foreground">{item.title}</CardTitle>
-                    <CardDescription>
-                      Shared by {uploader?.full_name || 'Classmate'} •{' '}
-                      {new Date(item.created_at).toLocaleDateString()}
-                    </CardDescription>
-                  </CardHeader>
+                  <div className="space-y-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground">{item.title}</p>
+                    <p className="font-mono text-xs text-muted-foreground">
+                      {item.course_code} · Sem {item.semester} ·{' '}
+                      {uploader?.full_name || 'Student'} ({uploader?.student_id})
+                    </p>
+                  </div>
 
-                  <CardContent className="space-y-3">
-                    {item.description && (
-                      <p className="text-sm text-muted-foreground">{item.description}</p>
-                    )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    {item.storage_mode === 'file' && item.file_path ? (
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => handleDownloadFile(item.file_path!)}
+                      >
+                        Preview
+                      </Button>
+                    ) : item.external_url ? (
+                      <a
+                        href={item.external_url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex h-8 items-center justify-center rounded-[6px] border border-border bg-surface px-3 text-xs font-medium text-foreground hover:bg-[var(--marker)]"
+                      >
+                        Open link
+                      </a>
+                    ) : null}
 
-                    <div className="flex items-center justify-between pt-2 border-t border-border/70">
-                      {item.storage_mode === 'file' && item.file_path ? (
-                        <Button size="sm" onClick={() => handleDownloadFile(item.file_path!)}>
-                          <Download className="w-3.5 h-3.5 mr-1.5" />
-                          Download ({formatSize(item.file_size_bytes)})
-                        </Button>
-                      ) : item.external_url ? (
-                        <a
-                          href={item.external_url}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className="inline-flex h-8 items-center justify-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground shadow-2xs transition hover:bg-primary/90"
-                        >
-                          <ExternalLink className="w-3.5 h-3.5 mr-1.5" />
-                          Open Resource Link
-                        </a>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">
-                          <FileText className="w-3.5 h-3.5 inline mr-1" />
-                          Unavailable
-                        </span>
-                      )}
-
-                      {canDelete && (
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          className="text-destructive hover:bg-destructive/10"
-                          onClick={() => handleDeleteResource(item)}
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </Button>
-                      )}
-                    </div>
-                  </CardContent>
-                </Card>
+                    <Button size="sm" onClick={() => handleReviewStatus(item.id, 'approved')}>
+                      <CheckCircle2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Approve
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => handleReviewStatus(item.id, 'rejected')}
+                    >
+                      <XCircle className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      Reject
+                    </Button>
+                  </div>
+                </div>
               );
             })}
+          </GroupedList>
+        </section>
+      )}
+
+      {/* Search & Filters */}
+      <section className="space-y-3">
+        <div className="grid sm:grid-cols-3 gap-3">
+          <div className="sm:col-span-2 relative">
+            <Search
+              className="w-4 h-4 text-muted-foreground absolute left-3 top-2.5"
+              strokeWidth={1.5}
+            />
+            <Input
+              className="pl-9"
+              placeholder="Search by course code (e.g. CSE-2101) or title..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
           </div>
-        )}
-      </main>
-    </div>
+
+          <Select
+            value={semesterFilter}
+            onValueChange={(val) => {
+              if (val) setSemesterFilter(val);
+            }}
+          >
+            <SelectTrigger className="w-full bg-surface border-border">
+              <SelectValue placeholder="Filter semester">
+                {semesterFilter === 'all' ? 'All semesters' : `Semester ${semesterFilter}`}
+              </SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All semesters</SelectItem>
+              {[1, 2, 3, 4, 5, 6, 7, 8].map((s) => (
+                <SelectItem key={s} value={String(s)}>
+                  Semester {s}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant={typeFilter === 'all' ? 'default' : 'outline'}
+            onClick={() => setTypeFilter('all')}
+          >
+            All types
+          </Button>
+          {Object.entries(RESOURCE_TYPES).map(([key, label]) => (
+            <Button
+              key={key}
+              size="sm"
+              variant={typeFilter === key ? 'default' : 'outline'}
+              onClick={() => setTypeFilter(key)}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
+      </section>
+
+      {/* Bordered Resource List */}
+      {loading ? (
+        <p className="font-mono text-xs text-muted-foreground">Loading section resources...</p>
+      ) : visibleResources.length === 0 ? (
+        <GroupedList>
+          <div className="px-4 py-8 text-center text-sm text-muted-foreground">
+            No resources found for your section matching these filters.
+          </div>
+        </GroupedList>
+      ) : (
+        <GroupedList>
+          {visibleResources.map((item) => {
+            const uploader = Array.isArray(item.profiles) ? item.profiles[0] : item.profiles;
+            const canDelete = item.uploaded_by === userId || canModerate;
+
+            return (
+              <div
+                key={item.id}
+                className="flex flex-wrap items-center justify-between gap-4 px-4 py-4 transition-colors hover:bg-[var(--marker)]"
+              >
+                <div className="space-y-1 min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-foreground">{item.title}</p>
+                    {item.status !== 'approved' && (
+                      <Badge variant={item.status === 'rejected' ? 'destructive' : 'outline'}>
+                        {item.status.toUpperCase()}
+                      </Badge>
+                    )}
+                  </div>
+
+                  {item.description && (
+                    <p className="max-w-[68ch] text-xs text-muted-foreground">{item.description}</p>
+                  )}
+
+                  <p className="font-mono text-xs text-muted-foreground">
+                    {item.course_code} · Sem {item.semester} ·{' '}
+                    {RESOURCE_TYPES[item.resource_type] || item.resource_type} ·{' '}
+                    {uploader?.full_name || 'Classmate'} ·{' '}
+                    {new Date(item.created_at).toLocaleDateString()}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 shrink-0">
+                  {item.storage_mode === 'file' && item.file_path ? (
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => handleDownloadFile(item.file_path!)}
+                    >
+                      <Download className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>Download ({formatSize(item.file_size_bytes)})</span>
+                    </Button>
+                  ) : item.external_url ? (
+                    <a
+                      href={item.external_url}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex h-8 items-center justify-center gap-1.5 rounded-[6px] border border-border bg-background px-3 text-xs font-medium text-foreground transition-colors hover:bg-[var(--marker)]"
+                    >
+                      <ExternalLink className="w-3.5 h-3.5" strokeWidth={1.5} />
+                      <span>Open link</span>
+                    </a>
+                  ) : null}
+
+                  {canDelete && (
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="text-muted-foreground hover:text-[var(--error)]"
+                      onClick={() => handleDeleteResource(item)}
+                      aria-label="Delete resource"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" strokeWidth={1.5} />
+                    </Button>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </GroupedList>
+      )}
+    </PageShell>
   );
 }
