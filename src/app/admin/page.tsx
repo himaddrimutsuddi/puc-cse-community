@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -13,6 +13,8 @@ import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ArrowLeft, Layers, Plus, Shield, Users } from 'lucide-react';
+
+const VALID_SECTIONS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 
 interface Section {
   id: string;
@@ -53,7 +55,11 @@ export default function AdminPanelPage() {
 
   const loadData = useCallback(async () => {
     const [secRes, userRes, settingsRes] = await Promise.all([
-      supabase.from('sections').select('*').order('batch_number', { ascending: false }),
+      supabase
+        .from('sections')
+        .select('*')
+        .order('batch_number', { ascending: false })
+        .order('section_name', { ascending: true }),
       supabase
         .from('profiles')
         .select(
@@ -71,6 +77,18 @@ export default function AdminPanelPage() {
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  // All valid active batches (e.g., 50 down to 43) plus any older batch currently assigned
+  const availableBatches = useMemo(() => {
+    const set = new Set<number>();
+    for (let b = latestBatch; b >= latestBatch - 7; b--) {
+      set.add(b);
+    }
+    for (const s of sections) {
+      set.add(s.batch_number);
+    }
+    return Array.from(set).sort((a, b) => b - a);
+  }, [latestBatch, sections]);
 
   const handleCreateSection = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -136,6 +154,59 @@ export default function AdminPanelPage() {
     setMessage({
       type: 'success',
       text: `Opened Batch ${updatedLatest} intake (Semester 1) and updated all active section semesters!`,
+    });
+    loadData();
+  };
+
+  const handleUserBatchOrSectionChange = async (
+    userId: string,
+    targetBatch: number,
+    targetSectionName: string
+  ) => {
+    setMessage(null);
+    const cleanSection = targetSectionName.trim().toUpperCase();
+
+    // Find existing section first, or auto-create via RPC if within active range
+    let targetSectionId =
+      sections.find(
+        (s) =>
+          s.batch_number === targetBatch &&
+          s.section_name.trim().toUpperCase() === cleanSection
+      )?.id ?? null;
+
+    if (!targetSectionId) {
+      const { data: rpcRows, error: rpcError } = await supabase.rpc('get_or_create_section', {
+        p_batch: targetBatch,
+        p_section: cleanSection,
+      });
+
+      if (rpcError) {
+        setMessage({ type: 'error', text: rpcError.message });
+        return;
+      }
+
+      const created = Array.isArray(rpcRows) ? rpcRows[0] : rpcRows;
+      targetSectionId = created?.id ?? null;
+    }
+
+    if (!targetSectionId) {
+      setMessage({ type: 'error', text: 'Could not resolve target batch and section.' });
+      return;
+    }
+
+    const { error } = await supabase
+      .from('profiles')
+      .update({ section_id: targetSectionId })
+      .eq('id', userId);
+
+    if (error) {
+      setMessage({ type: 'error', text: error.message });
+      return;
+    }
+
+    setMessage({
+      type: 'success',
+      text: `Updated user to Batch ${targetBatch} — Section ${cleanSection}.`,
     });
     loadData();
   };
@@ -305,7 +376,7 @@ export default function AdminPanelPage() {
               <CardTitle>All Registered Accounts ({users.length})</CardTitle>
             </div>
             <CardDescription>
-              Approve registrations, assign CRs/Moderators, or reassign student sections.
+              Approve registrations, assign CRs/Moderators, or reassign student batches and sections.
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -315,6 +386,7 @@ export default function AdminPanelPage() {
                   <TableRow>
                     <TableHead>Student ID</TableHead>
                     <TableHead>Name &amp; Email</TableHead>
+                    <TableHead>Batch</TableHead>
                     <TableHead>Section</TableHead>
                     <TableHead>Role</TableHead>
                     <TableHead>Status</TableHead>
@@ -323,7 +395,14 @@ export default function AdminPanelPage() {
                 </TableHeader>
                 <TableBody>
                   {users.map((u) => {
-                    const sec = Array.isArray(u.sections) ? u.sections[0] : u.sections;
+                    const joinedSec = Array.isArray(u.sections) ? u.sections[0] : u.sections;
+                    const matchedSec =
+                      joinedSec || sections.find((s) => s.id === u.section_id) || null;
+                    const currentBatchStr = matchedSec ? String(matchedSec.batch_number) : '';
+                    const currentSectionStr = matchedSec
+                      ? matchedSec.section_name.trim().toUpperCase()
+                      : '';
+
                     return (
                       <TableRow key={u.id}>
                         <TableCell className="font-mono font-medium">{u.student_id}</TableCell>
@@ -333,20 +412,51 @@ export default function AdminPanelPage() {
                         </TableCell>
                         <TableCell>
                           <Select
-                            value={u.section_id || ''}
-                            onValueChange={(val) => handleUserUpdate(u.id, { section_id: val })}
+                            value={currentBatchStr}
+                            onValueChange={(val) => {
+                              if (!val) return;
+                              handleUserBatchOrSectionChange(
+                                u.id,
+                                Number(val),
+                                currentSectionStr || 'A'
+                              );
+                            }}
                           >
-                            <SelectTrigger className="w-36">
-                              <SelectValue
-                                placeholder={
-                                  sec ? `B${sec.batch_number}-${sec.section_name}` : 'Assign'
-                                }
-                              />
+                            <SelectTrigger className="w-28">
+                              <SelectValue placeholder="Batch">
+                                {currentBatchStr ? `Batch ${currentBatchStr}` : 'Batch'}
+                              </SelectValue>
                             </SelectTrigger>
                             <SelectContent>
-                              {sections.map((s) => (
-                                <SelectItem key={s.id} value={s.id}>
-                                  Batch {s.batch_number} — {s.section_name}
+                              {availableBatches.map((b) => (
+                                <SelectItem key={b} value={String(b)}>
+                                  Batch {b}
+                                </SelectItem>
+                              ))}
+                            </SelectContent>
+                          </Select>
+                        </TableCell>
+                        <TableCell>
+                          <Select
+                            value={currentSectionStr}
+                            onValueChange={(val) => {
+                              if (!val) return;
+                              handleUserBatchOrSectionChange(
+                                u.id,
+                                matchedSec ? matchedSec.batch_number : latestBatch,
+                                val
+                              );
+                            }}
+                          >
+                            <SelectTrigger className="w-28">
+                              <SelectValue placeholder="Section">
+                                {currentSectionStr ? `Sec ${currentSectionStr}` : 'Section'}
+                              </SelectValue>
+                            </SelectTrigger>
+                            <SelectContent>
+                              {VALID_SECTIONS.map((secName) => (
+                                <SelectItem key={secName} value={secName}>
+                                  Section {secName}
                                 </SelectItem>
                               ))}
                             </SelectContent>
