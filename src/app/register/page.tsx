@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -14,14 +14,13 @@ import { GraduationCap } from 'lucide-react';
 
 const PUC_EMAIL_REGEX = /^[a-z0-9._%+-]+@bscse\.puc\.ac\.bd$/i;
 const GMAIL_REGEX = /^[a-z0-9._%+-]+@gmail\.com$/i;
-
-// Bump MAX_BATCH (e.g., 50 -> 51) when the next intake opens
-const MIN_BATCH = 43;
-const MAX_BATCH = 50;
 const VALID_SECTIONS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
 
-function getSemesterPreview(batch: number): { semester: number; graduated: boolean } {
-  const rawSem = 51 - batch;
+function getSemesterPreview(
+  batch: number,
+  latestBatch: number
+): { semester: number; graduated: boolean } {
+  const rawSem = latestBatch + 1 - batch;
   if (rawSem > 8) return { semester: 8, graduated: true };
   if (rawSem < 1) return { semester: 1, graduated: false };
   return { semester: rawSem, graduated: false };
@@ -29,6 +28,9 @@ function getSemesterPreview(batch: number): { semester: number; graduated: boole
 
 export default function RegisterPage() {
   const supabase = createClient();
+
+  const [latestBatch, setLatestBatch] = useState<number>(50);
+  const [loadingSettings, setLoadingSettings] = useState(true);
 
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -42,14 +44,34 @@ export default function RegisterPage() {
   const [registeredWithUniEmail, setRegisteredWithUniEmail] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  useEffect(() => {
+    async function loadLatestBatch() {
+      setLoadingSettings(true);
+      const { data } = await supabase
+        .from('app_settings')
+        .select('latest_batch')
+        .eq('id', 1)
+        .single();
+
+      if (data?.latest_batch) {
+        setLatestBatch(data.latest_batch);
+      }
+      setLoadingSettings(false);
+    }
+
+    loadLatestBatch();
+  }, [supabase]);
+
+  const minBatch = latestBatch - 7;
+
   const batchOptions = useMemo(() => {
     const list: { batch: number; semester: number; graduated: boolean }[] = [];
-    for (let b = MAX_BATCH; b >= MIN_BATCH; b--) {
-      const info = getSemesterPreview(b);
+    for (let b = latestBatch; b >= minBatch; b--) {
+      const info = getSemesterPreview(b, latestBatch);
       list.push({ batch: b, ...info });
     }
     return list;
-  }, []);
+  }, [latestBatch, minBatch]);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,8 +95,8 @@ export default function RegisterPage() {
       setError('Please enter your Student ID.');
       return;
     }
-    if (!batchNumber || Number.isNaN(batchNum) || batchNum < MIN_BATCH || batchNum > MAX_BATCH) {
-      setError(`Please select a valid Batch (${MIN_BATCH}–${MAX_BATCH}).`);
+    if (!batchNumber || Number.isNaN(batchNum) || batchNum < minBatch || batchNum > latestBatch) {
+      setError(`Please select a valid Batch (${minBatch}–${latestBatch}).`);
       return;
     }
     if (!VALID_SECTIONS.includes(normalizedSection as (typeof VALID_SECTIONS)[number])) {
@@ -84,7 +106,6 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      // Ensure the selected batch + section exists in public.sections (creates it if not yet present)
       const { data: secRows, error: secError } = await supabase.rpc('get_or_create_section', {
         p_batch: batchNum,
         p_section: normalizedSection,
@@ -244,9 +265,10 @@ export default function RegisterPage() {
                   <Select
                     value={batchNumber}
                     onValueChange={(val) => setBatchNumber(val ?? '')}
+                    disabled={loadingSettings}
                   >
                     <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Select batch" />
+                      <SelectValue placeholder={loadingSettings ? 'Loading...' : 'Select batch'} />
                     </SelectTrigger>
                     <SelectContent>
                       {batchOptions.map((item) => (
@@ -306,7 +328,7 @@ export default function RegisterPage() {
               <Button
                 type="submit"
                 className="w-full"
-                disabled={loading || !batchNumber || !sectionName}
+                disabled={loading || loadingSettings || !batchNumber || !sectionName}
               >
                 {loading ? 'Creating Account...' : 'Register'}
               </Button>

@@ -31,30 +31,41 @@ interface UserProfile {
   status: 'pending' | 'approved' | 'rejected' | 'suspended';
   can_moderate_resources: boolean;
   section_id: string | null;
-  sections: { batch_number: number; section_name: string } | { batch_number: number; section_name: string }[] | null;
+  sections:
+    | { batch_number: number; section_name: string }
+    | { batch_number: number; section_name: string }[]
+    | null;
 }
 
 export default function AdminPanelPage() {
   const supabase = createClient();
   const [sections, setSections] = useState<Section[]>([]);
   const [users, setUsers] = useState<UserProfile[]>([]);
+  const [latestBatch, setLatestBatch] = useState<number>(50);
+
   const [newBatch, setNewBatch] = useState('');
   const [newSection, setNewSection] = useState('');
   const [newSemester, setNewSemester] = useState('1');
+
   const [message, setMessage] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [advancing, setAdvancing] = useState(false);
+  const [openingIntake, setOpeningIntake] = useState(false);
 
   const loadData = useCallback(async () => {
-    const [secRes, userRes] = await Promise.all([
+    const [secRes, userRes, settingsRes] = await Promise.all([
       supabase.from('sections').select('*').order('batch_number', { ascending: false }),
       supabase
         .from('profiles')
-        .select('id, full_name, email, student_id, role, status, can_moderate_resources, section_id, sections(batch_number, section_name)')
+        .select(
+          'id, full_name, email, student_id, role, status, can_moderate_resources, section_id, sections(batch_number, section_name)'
+        )
         .order('created_at', { ascending: false }),
+      supabase.from('app_settings').select('latest_batch').eq('id', 1).single(),
     ]);
 
     if (secRes.data) setSections(secRes.data);
     if (userRes.data) setUsers(userRes.data as UserProfile[]);
+    if (settingsRes.data?.latest_batch) setLatestBatch(settingsRes.data.latest_batch);
   }, [supabase]);
 
   useEffect(() => {
@@ -100,6 +111,32 @@ export default function AdminPanelPage() {
     }
 
     setMessage({ type: 'success', text: `Advanced ${data} active section(s) to the next semester.` });
+    loadData();
+  };
+
+  const handleOpenNextIntake = async () => {
+    const nextBatch = latestBatch + 1;
+    const confirmed = window.confirm(
+      `Open Batch ${nextBatch} intake (Semester 1) and advance all existing batches by +1 semester?`
+    );
+    if (!confirmed) return;
+
+    setOpeningIntake(true);
+    setMessage(null);
+    const { data, error } = await supabase.rpc('advance_batch_intake');
+    setOpeningIntake(false);
+
+    if (error) {
+      setMessage({ type: 'error', text: error.message });
+      return;
+    }
+
+    const updatedLatest = typeof data === 'number' ? data : nextBatch;
+    setLatestBatch(updatedLatest);
+    setMessage({
+      type: 'success',
+      text: `Opened Batch ${updatedLatest} intake (Semester 1) and updated all active section semesters!`,
+    });
     loadData();
   };
 
@@ -173,26 +210,45 @@ export default function AdminPanelPage() {
               <CardTitle>Sections &amp; Semesters</CardTitle>
             </div>
             <CardDescription>
-              Create new batch sections or view current semester progression.
+              Create new batch sections, open the next batch intake, or view current semester progression.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-4">
+            {/* 1-Click Next Intake Box */}
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/40 p-4">
+              <div>
+                <p className="text-sm font-medium text-foreground">
+                  Current Active Intake: Batch {latestBatch} (Registration Batches{' '}
+                  {latestBatch - 7}–{latestBatch})
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  When a new batch arrives, open Batch {latestBatch + 1} (Semester 1) and bump all
+                  existing active batches by +1 semester.
+                </p>
+              </div>
+              <Button onClick={handleOpenNextIntake} disabled={openingIntake}>
+                {openingIntake
+                  ? 'Updating...'
+                  : `Open Batch ${latestBatch + 1} Intake (+1 Sem)`}
+              </Button>
+            </div>
+
             <form onSubmit={handleCreateSection} className="grid sm:grid-cols-4 gap-3 items-end">
               <div className="space-y-1.5">
-                <Label htmlFor="batch">Batch Number (Max 50)</Label>
+                <Label htmlFor="batch">Batch Number (Max {latestBatch})</Label>
                 <Input
                   id="batch"
                   type="number"
                   min="1"
-                  max="50"
-                  placeholder="49"
+                  max={latestBatch}
+                  placeholder={String(latestBatch - 1)}
                   value={newBatch}
                   onChange={(e) => {
                     const val = e.target.value;
                     setNewBatch(val);
                     const b = Number(val);
-                    if (b >= 1 && b <= 50) {
-                      setNewSemester(String(Math.min(8, Math.max(1, 51 - b))));
+                    if (b >= 1 && b <= latestBatch) {
+                      setNewSemester(String(Math.min(8, Math.max(1, latestBatch + 1 - b))));
                     }
                   }}
                   required
@@ -282,7 +338,9 @@ export default function AdminPanelPage() {
                           >
                             <SelectTrigger className="w-36">
                               <SelectValue
-                                placeholder={sec ? `B${sec.batch_number}-${sec.section_name}` : 'Assign'}
+                                placeholder={
+                                  sec ? `B${sec.batch_number}-${sec.section_name}` : 'Assign'
+                                }
                               />
                             </SelectTrigger>
                             <SelectContent>

@@ -30,9 +30,9 @@ interface ForumPost {
   created_at: string;
   forum_categories: { name: string } | { name: string }[] | null;
   profiles:
-    | { full_name: string; student_id: string; role: string }
-    | { full_name: string; student_id: string; role: string }[]
-    | null;
+  | { full_name: string; student_id: string; role: string }
+  | { full_name: string; student_id: string; role: string }[]
+  | null;
   forum_comments: { id: string }[] | null;
 }
 
@@ -374,9 +374,12 @@ export default function ForumPage() {
                     </CardTitle>
                     <CardDescription>
                       Posted by{' '}
-                      <span className="font-medium text-foreground">
+                      <Link
+                        href={`/directory/${post.author_id}`}
+                        className="font-medium text-foreground hover:text-primary hover:underline"
+                      >
                         {author?.full_name || 'Member'}
-                      </span>{' '}
+                      </Link>{' '}
                       {author?.student_id ? (
                         <span className="font-mono text-xs">({author.student_id})</span>
                       ) : (
