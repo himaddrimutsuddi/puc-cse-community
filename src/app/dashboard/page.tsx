@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/server';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { NotificationsBell } from '@/components/notifications-bell';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -29,13 +30,24 @@ export default async function DashboardPage() {
   const { data: profile } = await supabase
     .from('profiles')
     .select(
-      'full_name, email, student_id, role, status, sections(batch_number, section_name, current_semester)'
+      'full_name, email, student_id, role, status, section_id, sections(batch_number, section_name, current_semester)'
     )
     .eq('id', user.id)
     .single();
 
   if (!profile || profile.status !== 'approved') {
     redirect('/pending-approval');
+  }
+
+  let pendingCount = 0;
+  if ((profile.role === 'cr' || profile.role === 'admin') && profile.section_id) {
+    const { count } = await supabase
+      .from('profiles')
+      .select('id', { count: 'exact', head: true })
+      .eq('section_id', profile.section_id)
+      .eq('status', 'pending');
+
+    pendingCount = count ?? 0;
   }
 
   const sectionInfo = Array.isArray(profile.sections) ? profile.sections[0] : profile.sections;
@@ -69,6 +81,7 @@ export default async function DashboardPage() {
             <Badge variant="secondary" className="uppercase tracking-wider text-[11px]">
               {profile.role}
             </Badge>
+            <NotificationsBell />
             <ThemeToggle />
             <form action={signOut}>
               <Button variant="outline" size="sm" type="submit" className="gap-1.5">
@@ -186,15 +199,18 @@ export default async function DashboardPage() {
 
         {(profile.role === 'cr' || profile.role === 'admin') && (
           <div className="flex flex-wrap gap-3 pt-1">
-            {(profile.role === 'cr' || profile.role === 'admin') && (
-              <Link
-                href="/cr"
-                className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
-              >
-                <FolderKanban className="h-4 w-4 text-primary" />
-                Open CR Panel
-              </Link>
-            )}
+            <Link
+              href="/cr"
+              className="inline-flex h-10 items-center justify-center gap-2 rounded-lg border border-border bg-card px-4 text-sm font-medium text-foreground shadow-2xs transition hover:bg-accent"
+            >
+              <FolderKanban className="h-4 w-4 text-primary" />
+              <span>Open CR Panel</span>
+              {pendingCount > 0 && (
+                <Badge variant="destructive" className="font-mono tabular-nums text-xs">
+                  {pendingCount} pending
+                </Badge>
+              )}
+            </Link>
             {profile.role === 'admin' && (
               <Link
                 href="/admin"

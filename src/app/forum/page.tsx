@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { ThemeToggle } from '@/components/theme-toggle';
+import { NotificationsBell } from '@/components/notifications-bell';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -11,7 +12,17 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ArrowLeft, Flag, MessageSquare, PlusCircle, Search, ShieldAlert } from 'lucide-react';
+import {
+  ArrowLeft,
+  CheckCircle2,
+  Code2,
+  Flag,
+  Lock,
+  MessageSquare,
+  PlusCircle,
+  Search,
+  ShieldAlert,
+} from 'lucide-react';
 
 interface Category {
   id: string;
@@ -27,6 +38,8 @@ interface ForumPost {
   title: string;
   body: string;
   is_pinned: boolean;
+  solved_comment_id: string | null;
+  is_closed: boolean;
   created_at: string;
   forum_categories: { name: string } | { name: string }[] | null;
   profiles:
@@ -35,6 +48,8 @@ interface ForumPost {
   | null;
   forum_comments: { id: string }[] | null;
 }
+
+const CODE_LANGUAGES = ['cpp', 'c', 'java', 'python', 'javascript', 'sql'] as const;
 
 export default function ForumPage() {
   const supabase = createClient();
@@ -50,6 +65,7 @@ export default function ForumPage() {
   const [newTitle, setNewTitle] = useState('');
   const [newCategoryId, setNewCategoryId] = useState('');
   const [newBody, setNewBody] = useState('');
+  const [codeLang, setCodeLang] = useState<string>('cpp');
   const [submitting, setSubmitting] = useState(false);
 
   // Report post state
@@ -85,16 +101,18 @@ export default function ForumPage() {
           title,
           body,
           is_pinned,
+          solved_comment_id,
+          is_closed,
           created_at,
           forum_categories(name),
           profiles:author_id(full_name, student_id, role),
-          forum_comments(id)
+          forum_comments!post_id(id)
         `)
         .eq('is_deleted', false)
         .order('is_pinned', { ascending: false })
         .order('created_at', { ascending: false }),
     ]);
-
+    
     if (catRes.data) {
       setCategories(catRes.data);
       if (!newCategoryId && catRes.data.length > 0) {
@@ -112,6 +130,11 @@ export default function ForumPage() {
   useEffect(() => {
     loadForumData();
   }, [loadForumData]);
+
+  const handleInsertCodeTemplate = () => {
+    const snippet = `\n\`\`\`${codeLang}\n// paste your code here\n\`\`\`\n`;
+    setNewBody((prev) => (prev ? `${prev}${snippet}` : snippet.trimStart()));
+  };
 
   const handleCreatePost = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -205,6 +228,7 @@ export default function ForumPage() {
                 <span className="hidden sm:inline">Moderation</span>
               </Link>
             )}
+            <NotificationsBell />
             <ThemeToggle />
             <Link
               href="/dashboard"
@@ -240,7 +264,7 @@ export default function ForumPage() {
                     <Label htmlFor="post-title">Title</Label>
                     <Input
                       id="post-title"
-                      placeholder="e.g., Tips for Data Structures lab exam or React state management"
+                      placeholder="e.g., Tips for Data Structures lab exam or campus routine updates"
                       value={newTitle}
                       onChange={(e) => setNewTitle(e.target.value)}
                       required
@@ -271,7 +295,33 @@ export default function ForumPage() {
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="post-body">Details</Label>
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <Label htmlFor="post-body">Details</Label>
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        aria-label="Code language"
+                        value={codeLang}
+                        onChange={(e) => setCodeLang(e.target.value)}
+                        className="h-7 rounded-md border border-input bg-background px-2 font-mono text-xs text-foreground"
+                      >
+                        {CODE_LANGUAGES.map((lang) => (
+                          <option key={lang} value={lang}>
+                            {lang.toUpperCase()}
+                          </option>
+                        ))}
+                      </select>
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        className="h-7 text-xs"
+                        onClick={handleInsertCodeTemplate}
+                      >
+                        <Code2 className="w-3.5 h-3.5 mr-1" />
+                        Insert Code Block
+                      </Button>
+                    </div>
+                  </div>
                   <textarea
                     id="post-body"
                     rows={5}
@@ -359,9 +409,21 @@ export default function ForumPage() {
                 <Card key={post.id} className="border-border bg-card shadow-2xs">
                   <CardHeader className="pb-2">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         {cat && <Badge variant="secondary">{cat.name}</Badge>}
                         {post.is_pinned && <Badge>Pinned</Badge>}
+                        {post.solved_comment_id && (
+                          <Badge className="bg-emerald-600/15 text-emerald-600 dark:text-emerald-400 border-emerald-600/30">
+                            <CheckCircle2 className="w-3 h-3 mr-1" />
+                            Answered
+                          </Badge>
+                        )}
+                        {post.is_closed && (
+                          <Badge variant="outline" className="text-muted-foreground">
+                            <Lock className="w-3 h-3 mr-1" />
+                            Closed
+                          </Badge>
+                        )}
                       </div>
                       <span className="text-xs text-muted-foreground">
                         {new Date(post.created_at).toLocaleDateString()}
