@@ -10,7 +10,9 @@ import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { ArrowLeft, UserCog, Users } from 'lucide-react';
+import { ArrowLeft, Camera, Trash2, UserCog, Users } from 'lucide-react';
+
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB
 
 export default function ProfilePage() {
   const supabase = createClient();
@@ -22,6 +24,9 @@ export default function ProfilePage() {
   const [sectionLabel, setSectionLabel] = useState('');
 
   const [fullName, setFullName] = useState('');
+  const [avatarUrl, setAvatarUrl] = useState<string | null>(null);
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+
   const [bio, setBio] = useState('');
   const [skills, setSkills] = useState('');
   const [githubUrl, setGithubUrl] = useState('');
@@ -49,7 +54,7 @@ export default function ProfilePage() {
     const { data: prof } = await supabase
       .from('profiles')
       .select(
-        'email, student_id, full_name, role, bio, skills, github_url, linkedin_url, sections(batch_number, section_name, current_semester)'
+        'email, student_id, full_name, avatar_url, role, bio, skills, github_url, linkedin_url, sections(batch_number, section_name, current_semester)'
       )
       .eq('id', user.id)
       .single();
@@ -59,6 +64,7 @@ export default function ProfilePage() {
       setStudentId(prof.student_id);
       setRole(prof.role);
       setFullName(prof.full_name || '');
+      setAvatarUrl(prof.avatar_url || null);
       setBio(prof.bio || '');
       setSkills(prof.skills || '');
       setGithubUrl(prof.github_url || '');
@@ -77,6 +83,79 @@ export default function ProfilePage() {
   useEffect(() => {
     loadProfile();
   }, [loadProfile]);
+
+  const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    setMessage(null);
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !userId) return;
+
+    if (!file.type.startsWith('image/')) {
+      setMessage({ type: 'error', text: 'Please select a valid image file (JPG, PNG, WebP, or GIF).' });
+      return;
+    }
+
+    if (file.size > MAX_AVATAR_BYTES) {
+      setMessage({ type: 'error', text: 'Profile photo must be 5 MB or smaller.' });
+      return;
+    }
+
+    setUploadingAvatar(true);
+    try {
+      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '');
+      const filePath = `${userId}/avatar-${Date.now()}.${ext || 'jpg'}`;
+
+      const { error: uploadError } = await supabase.storage
+        .from('avatars')
+        .upload(filePath, file, { upsert: true, contentType: file.type });
+
+      if (uploadError) {
+        setMessage({ type: 'error', text: `Photo upload failed: ${uploadError.message}` });
+        return;
+      }
+
+      const { data: publicData } = supabase.storage.from('avatars').getPublicUrl(filePath);
+      const nextUrl = publicData.publicUrl;
+
+      const { error: updateError } = await supabase
+        .from('profiles')
+        .update({ avatar_url: nextUrl })
+        .eq('id', userId);
+
+      if (updateError) {
+        setMessage({ type: 'error', text: updateError.message });
+        return;
+      }
+
+      setAvatarUrl(nextUrl);
+      setMessage({ type: 'success', text: 'Profile photo updated!' });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const handleRemoveAvatar = async () => {
+    setMessage(null);
+    if (!userId) return;
+
+    setUploadingAvatar(true);
+    try {
+      const { error } = await supabase
+        .from('profiles')
+        .update({ avatar_url: null })
+        .eq('id', userId);
+
+      if (error) {
+        setMessage({ type: 'error', text: error.message });
+        return;
+      }
+
+      setAvatarUrl(null);
+      setMessage({ type: 'success', text: 'Profile photo removed.' });
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -162,6 +241,13 @@ export default function ProfilePage() {
       text: 'Confirmation link sent to your new @bscse.puc.ac.bd inbox! Click it to complete the email update.',
     });
   };
+
+  const initials = (fullName || email || 'U')
+    .trim()
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((part) => part[0]?.toUpperCase() || '')
+    .join('');
 
   if (loading) {
     return (
@@ -262,7 +348,7 @@ export default function ProfilePage() {
           )}
         </Card>
 
-        {/* Editable Profile Info */}
+        {/* Editable Profile Info & Photo */}
         <Card className="border-border bg-card shadow-2xs">
           <CardHeader>
             <CardTitle className="text-base">Community Profile</CardTitle>
@@ -270,7 +356,63 @@ export default function ProfilePage() {
               Visible to approved classmates in your section directory and forum threads.
             </CardDescription>
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-6">
+            {/* Profile Photo Uploader */}
+            <div className="flex flex-wrap items-center gap-4 rounded-lg border border-border/70 bg-muted/40 p-4">
+              {avatarUrl ? (
+                <img
+                  src={avatarUrl}
+                  alt={fullName || 'Profile photo'}
+                  className="h-16 w-16 rounded-full object-cover border border-border shrink-0"
+                />
+              ) : (
+                <div className="flex h-16 w-16 items-center justify-center rounded-full bg-primary/15 text-primary font-semibold text-lg border border-border shrink-0">
+                  {initials}
+                </div>
+              )}
+
+              <div className="space-y-2 flex-1 min-w-[200px]">
+                <div>
+                  <p className="text-sm font-medium text-foreground">Profile Photo</p>
+                  <p className="text-xs text-muted-foreground">
+                    JPG, PNG, WebP, or GIF • Max 5 MB
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <Label
+                    htmlFor="avatarUpload"
+                    className="inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground shadow-2xs transition hover:bg-primary/90"
+                  >
+                    <Camera className="h-3.5 w-3.5" />
+                    <span>{uploadingAvatar ? 'Uploading...' : 'Upload Photo'}</span>
+                  </Label>
+                  <Input
+                    id="avatarUpload"
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/gif"
+                    onChange={handleAvatarChange}
+                    disabled={uploadingAvatar}
+                    className="hidden"
+                  />
+
+                  {avatarUrl && (
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="ghost"
+                      className="h-8 text-xs text-destructive hover:bg-destructive/10"
+                      onClick={handleRemoveAvatar}
+                      disabled={uploadingAvatar}
+                    >
+                      <Trash2 className="h-3.5 w-3.5 mr-1" />
+                      Remove
+                    </Button>
+                  )}
+                </div>
+              </div>
+            </div>
+
             <form onSubmit={handleSaveProfile} className="space-y-4">
               <div className="space-y-1.5">
                 <Label htmlFor="fullName">Full Name</Label>

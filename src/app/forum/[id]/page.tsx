@@ -270,7 +270,12 @@ export default function PostThreadPage() {
             <CardTitle className="text-xl pt-1 text-foreground">{post.title}</CardTitle>
             <CardDescription>
               By{' '}
-              <span className="font-medium text-foreground">{author?.full_name || 'Member'}</span>{' '}
+              <Link
+                href={`/directory/${post.author_id}`}
+                className="font-medium text-foreground hover:text-primary hover:underline"
+              >
+                {author?.full_name || 'Member'}
+              </Link>{' '}
               {author?.student_id ? (
                 <span className="font-mono text-xs">({author.student_id})</span>
               ) : (
@@ -325,7 +330,12 @@ export default function PostThreadPage() {
                 <CardContent className="pt-5 space-y-3">
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span>
-                      <strong className="text-foreground">{cAuthor?.full_name || 'Member'}</strong>{' '}
+                      <Link
+                        href={`/directory/${comment.author_id}`}
+                        className="font-semibold text-foreground hover:text-primary hover:underline"
+                      >
+                        {cAuthor?.full_name || 'Member'}
+                      </Link>{' '}
                       {cAuthor?.student_id ? (
                         <span className="font-mono">({cAuthor.student_id})</span>
                       ) : (
@@ -434,9 +444,12 @@ export default function PostThreadPage() {
                           >
                             <div className="flex items-center justify-between text-xs text-muted-foreground">
                               <span>
-                                <strong className="text-foreground">
+                                <Link
+                                  href={`/directory/${reply.author_id}`}
+                                  className="font-semibold text-foreground hover:text-primary hover:underline"
+                                >
                                   {rAuthor?.full_name || 'Member'}
-                                </strong>{' '}
+                                </Link>{' '}
                                 {rAuthor?.student_id ? (
                                   <span className="font-mono">({rAuthor.student_id})</span>
                                 ) : (

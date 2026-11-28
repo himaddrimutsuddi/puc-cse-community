@@ -14,6 +14,7 @@ interface Classmate {
   full_name: string;
   student_id: string;
   email: string;
+  avatar_url: string | null;
   role: string;
   bio: string | null;
   skills: string | null;
@@ -57,7 +58,7 @@ export default function SectionDirectoryPage() {
     let query = supabase
       .from('profiles')
       .select(
-        'id, full_name, student_id, email, role, bio, skills, github_url, linkedin_url, sections(batch_number, section_name)'
+        'id, full_name, student_id, email, avatar_url, role, bio, skills, github_url, linkedin_url, sections(batch_number, section_name)'
       )
       .eq('status', 'approved')
       .order('student_id', { ascending: true });
@@ -152,9 +153,18 @@ export default function SectionDirectoryPage() {
                     .map((s) => s.trim())
                     .filter(Boolean)
                 : [];
+              const initials = (m.full_name || m.email || 'U')
+                .trim()
+                .split(/\s+/)
+                .slice(0, 2)
+                .map((part) => part[0]?.toUpperCase() || '')
+                .join('');
 
               return (
-                <Card key={m.id} className="border-border bg-card shadow-2xs flex flex-col justify-between">
+                <Card
+                  key={m.id}
+                  className="border-border bg-card shadow-2xs flex flex-col justify-between transition hover:border-primary/40"
+                >
                   <div>
                     <CardHeader className="pb-2">
                       <div className="flex items-center justify-between gap-2">
@@ -174,15 +184,42 @@ export default function SectionDirectoryPage() {
                           )}
                         </div>
                       </div>
-                      <CardTitle className="text-base pt-1 text-foreground">{m.full_name}</CardTitle>
-                      <CardDescription className="text-xs font-mono truncate">
-                        {m.email}
-                      </CardDescription>
+
+                      <div className="flex items-center gap-3 pt-2">
+                        <Link href={`/directory/${m.id}`} className="shrink-0">
+                          {m.avatar_url ? (
+                            <img
+                              src={m.avatar_url}
+                              alt={m.full_name}
+                              className="h-11 w-11 rounded-full object-cover border border-border"
+                            />
+                          ) : (
+                            <div className="flex h-11 w-11 items-center justify-center rounded-full bg-primary/15 text-primary font-semibold text-sm border border-border">
+                              {initials}
+                            </div>
+                          )}
+                        </Link>
+                        <div className="min-w-0">
+                          <CardTitle className="text-base text-foreground truncate">
+                            <Link
+                              href={`/directory/${m.id}`}
+                              className="hover:text-primary hover:underline"
+                            >
+                              {m.full_name}
+                            </Link>
+                          </CardTitle>
+                          <CardDescription className="text-xs font-mono truncate">
+                            {m.email}
+                          </CardDescription>
+                        </div>
+                      </div>
                     </CardHeader>
 
                     <CardContent className="space-y-3">
                       {m.bio && (
-                        <p className="text-xs text-muted-foreground leading-relaxed">{m.bio}</p>
+                        <p className="text-xs text-muted-foreground leading-relaxed line-clamp-2">
+                          {m.bio}
+                        </p>
                       )}
 
                       {skillList.length > 0 && (
@@ -201,14 +238,21 @@ export default function SectionDirectoryPage() {
                     </CardContent>
                   </div>
 
-                  {(m.github_url || m.linkedin_url) && (
-                    <div className="px-6 py-3 border-t border-border/70 flex items-center gap-4 text-xs">
+                  <div className="px-6 py-3 border-t border-border/70 flex items-center justify-between gap-2 text-xs">
+                    <Link
+                      href={`/directory/${m.id}`}
+                      className="font-medium text-primary hover:underline"
+                    >
+                      View Profile
+                    </Link>
+
+                    <div className="flex items-center gap-3">
                       {m.github_url && (
                         <a
                           href={m.github_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                          className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
                         >
                           GitHub <ExternalLink className="w-3 h-3" />
                         </a>
@@ -218,13 +262,13 @@ export default function SectionDirectoryPage() {
                           href={m.linkedin_url}
                           target="_blank"
                           rel="noopener noreferrer"
-                          className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
+                          className="inline-flex items-center gap-1 text-muted-foreground hover:text-foreground hover:underline"
                         >
                           LinkedIn <ExternalLink className="w-3 h-3" />
                         </a>
                       )}
                     </div>
-                  )}
+                  </div>
                 </Card>
               );
             })}

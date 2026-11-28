@@ -179,14 +179,22 @@ export default function AdminPanelPage() {
           <CardContent className="space-y-4">
             <form onSubmit={handleCreateSection} className="grid sm:grid-cols-4 gap-3 items-end">
               <div className="space-y-1.5">
-                <Label htmlFor="batch">Batch Number</Label>
+                <Label htmlFor="batch">Batch Number (Max 50)</Label>
                 <Input
                   id="batch"
                   type="number"
                   min="1"
+                  max="50"
                   placeholder="49"
                   value={newBatch}
-                  onChange={(e) => setNewBatch(e.target.value)}
+                  onChange={(e) => {
+                    const val = e.target.value;
+                    setNewBatch(val);
+                    const b = Number(val);
+                    if (b >= 1 && b <= 50) {
+                      setNewSemester(String(Math.min(8, Math.max(1, 51 - b))));
+                    }
+                  }}
                   required
                 />
               </div>

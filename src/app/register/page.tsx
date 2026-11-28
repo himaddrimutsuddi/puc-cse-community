@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { ThemeToggle } from '@/components/theme-toggle';
@@ -9,23 +9,47 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { GraduationCap } from 'lucide-react';
 
 const PUC_EMAIL_REGEX = /^[a-z0-9._%+-]+@bscse\.puc\.ac\.bd$/i;
 const GMAIL_REGEX = /^[a-z0-9._%+-]+@gmail\.com$/i;
 
+// Bump MAX_BATCH (e.g., 50 -> 51) when the next intake opens
+const MIN_BATCH = 43;
+const MAX_BATCH = 50;
+const VALID_SECTIONS = ['A', 'B', 'C', 'D', 'E', 'F'] as const;
+
+function getSemesterPreview(batch: number): { semester: number; graduated: boolean } {
+  const rawSem = 51 - batch;
+  if (rawSem > 8) return { semester: 8, graduated: true };
+  if (rawSem < 1) return { semester: 1, graduated: false };
+  return { semester: rawSem, graduated: false };
+}
+
 export default function RegisterPage() {
   const supabase = createClient();
+
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [studentId, setStudentId] = useState('');
   const [batchNumber, setBatchNumber] = useState('');
   const [sectionName, setSectionName] = useState('');
   const [password, setPassword] = useState('');
+
   const [error, setError] = useState<string | null>(null);
   const [success, setSuccess] = useState(false);
   const [registeredWithUniEmail, setRegisteredWithUniEmail] = useState(false);
   const [loading, setLoading] = useState(false);
+
+  const batchOptions = useMemo(() => {
+    const list: { batch: number; semester: number; graduated: boolean }[] = [];
+    for (let b = MAX_BATCH; b >= MIN_BATCH; b--) {
+      const info = getSemesterPreview(b);
+      list.push({ batch: b, ...info });
+    }
+    return list;
+  }, []);
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -33,7 +57,7 @@ export default function RegisterPage() {
 
     const normalizedEmail = email.trim().toLowerCase();
     const normalizedStudentId = studentId.trim();
-    const normalizedBatch = batchNumber.trim();
+    const batchNum = Number(batchNumber);
     const normalizedSection = sectionName.trim().toUpperCase();
 
     const isUniversityEmail = PUC_EMAIL_REGEX.test(normalizedEmail);
@@ -49,17 +73,30 @@ export default function RegisterPage() {
       setError('Please enter your Student ID.');
       return;
     }
-    if (!normalizedBatch || Number.isNaN(Number(normalizedBatch)) || Number(normalizedBatch) <= 0) {
-      setError('Please enter a valid Batch number (e.g., 49).');
+    if (!batchNumber || Number.isNaN(batchNum) || batchNum < MIN_BATCH || batchNum > MAX_BATCH) {
+      setError(`Please select a valid Batch (${MIN_BATCH}–${MAX_BATCH}).`);
       return;
     }
-    if (!normalizedSection) {
-      setError('Please enter your Section (e.g., A or B).');
+    if (!VALID_SECTIONS.includes(normalizedSection as (typeof VALID_SECTIONS)[number])) {
+      setError('Please select a valid Section (A–F).');
       return;
     }
 
     setLoading(true);
     try {
+      // Ensure the selected batch + section exists in public.sections (creates it if not yet present)
+      const { data: secRows, error: secError } = await supabase.rpc('get_or_create_section', {
+        p_batch: batchNum,
+        p_section: normalizedSection,
+      });
+
+      if (secError) {
+        setError(secError.message);
+        return;
+      }
+
+      const sectionRecord = Array.isArray(secRows) ? secRows[0] : secRows;
+
       const { error: signUpError } = await supabase.auth.signUp({
         email: normalizedEmail,
         password,
@@ -68,8 +105,9 @@ export default function RegisterPage() {
           data: {
             full_name: fullName.trim(),
             student_id: normalizedStudentId,
-            batch_number: normalizedBatch,
+            batch_number: String(batchNum),
             section_name: normalizedSection,
+            section_id: sectionRecord?.id ?? null,
           },
         },
       });
@@ -202,30 +240,42 @@ export default function RegisterPage() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="batchNumber">Batch</Label>
-                  <Input
-                    id="batchNumber"
-                    type="number"
-                    min="1"
-                    placeholder="e.g. 49"
+                  <Label>Batch</Label>
+                  <Select
                     value={batchNumber}
-                    onChange={(e) => setBatchNumber(e.target.value)}
-                    required
-                  />
+                    onValueChange={(val) => setBatchNumber(val ?? '')}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select batch" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {batchOptions.map((item) => (
+                        <SelectItem key={item.batch} value={String(item.batch)}>
+                          Batch {item.batch}{' '}
+                          {item.graduated ? '(Graduated)' : `(Sem ${item.semester})`}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
 
                 <div className="space-y-1.5">
-                  <Label htmlFor="sectionName">Section</Label>
-                  <Input
-                    id="sectionName"
-                    autoCapitalize="characters"
-                    autoCorrect="off"
-                    spellCheck={false}
-                    placeholder="e.g. A"
+                  <Label>Section</Label>
+                  <Select
                     value={sectionName}
-                    onChange={(e) => setSectionName(e.target.value)}
-                    required
-                  />
+                    onValueChange={(val) => setSectionName(val ?? '')}
+                  >
+                    <SelectTrigger className="w-full">
+                      <SelectValue placeholder="Select section" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {VALID_SECTIONS.map((sec) => (
+                        <SelectItem key={sec} value={sec}>
+                          Section {sec}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
                 </div>
               </div>
 
@@ -253,7 +303,11 @@ export default function RegisterPage() {
                 />
               </div>
 
-              <Button type="submit" className="w-full" disabled={loading}>
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={loading || !batchNumber || !sectionName}
+              >
                 {loading ? 'Creating Account...' : 'Register'}
               </Button>
 
